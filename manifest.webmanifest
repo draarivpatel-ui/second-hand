@@ -1,0 +1,10 @@
+{
+  "name": "Second Hand",
+  "short_name": "Second Hand",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#061924",
+  "background_color": "#061924"
+}

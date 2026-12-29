@@ -1,0 +1,225 @@
+// Positions are clock seconds clockwise from the crown. World time drives the
+// orbit and encounter chart. Only dial time runs backwards on a release.
+export const RATE = 120, HOLD = 16, BUFFER = 30, RANGE = .49
+export const GOLD = 60, LATE = 120, BREAK = 148, SWEEP = 54
+export const radius = [163, 246]
+export const wrap = x => ((x % 10) + 10) % 10
+export const delta = (a,b) => wrap(a-b+5)-5
+export const dateKey = (date = new Date()) => date.toISOString().slice(0,10)
+
+export function random(seed) {
+  let x = 2166136261
+  for (const ch of seed) x = Math.imul(x ^ ch.charCodeAt(0), 16777619)
+  return () => {
+    x ^= x << 13
+    x ^= x >>> 17
+    x ^= x << 5
+    return (x >>> 0) / 4294967296
+  }
+}
+
+// Signed passes select the outer (+) or inner (-) track. A tooth triplet
+// gives its interception time, track and speed in seconds around the dial.
+const charts = [
+  [3, 3, [.94, -1.83, 3.88, -5.06, 6.44, 8.24], [[3.76,0,.34]]],
+  [4, 3.1, [.8, 1.61, -2.15, -4.22, 5.36, -6.52, 8.28],
+    [[3.81,1,-.56],[4.08,0,.57],[6.86,1,-.72]]],
+  [5, 3.2, [-.74, 1.55, -2.98, 4.2, -5.12, 6.62, 7.44, -8.78],
+    [[1.63,0,.6],[4.6,0,-.54],[6.72,0,-.8],[8.42,1,.6]]],
+  [6, 3.36, [.62,-1.33,1.94,3.46,-4.15,-5.08,6.42,-7.3,8.78],
+    [[1.18,1,-1.18],[1.85,0,1.2],[3.02,0,-1.26],[4.14,1,1.27],[6.45,0,-1.34],[7.31,1,1.22],[8.49,0,-1.14]]],
+  [7, 3.5, [.65,1.4,-2.05,3.36,-4.05,4.78,5.65,-6.5,7.46,-8.32,9.13],
+    [[1.8,1,-1],[3.08,0,1],[3.84,1,-1.1],[4.49,0,1.42],[5.28,0,-1],[6.67,1,1],[7.66,0,-1.3],[8.91,0,.8]]],
+  [8, 3.65, [-.63,1.3,-1.94,3.21,4.04,-4.74,5.42,-6.48,7.16,-7.92,8.76,-9.46,10.76],
+    [[1.19,0,1.1],[1.96,1,-1],[3.04,0,.86],[4.18,0,-1],[5.16,0,1.18],[6.38,1,-1.4],[7.24,0,1.28],[8.08,1,-1.25],[9.33,1,.94],[10.7,0,-1.24]]]
+]
+
+export function layout(loop, day = '') {
+  const [quota,speed,passes,teeth] = charts[loop-1]
+  const roll = random(day + '/' + loop)
+  const offset = () => day ? (roll()-.5)*.15 : 0
+  const flip = day && loop > 1 && roll() < .5 ? 1 : 0
+  const place = t => wrap(4.5 + t*speed)
+  const gems = passes.map((pass,i) => {
+    const at = Math.abs(pass) + offset()
+    const rescue = loop === 6 && i === passes.length-1
+    const bonus = loop === 5 && i === 4
+    return {at,pos:place(at),ring:(pass>0?1:0)^flip,bonus,rescue,
+      start:rescue ? 10.05 : Math.max(0, at - (loop===1 && i===1 ? 1 : 1.64))}
+  })
+  // Extra passes only enter reach when the player has won time.
+  for (let i=0;i<5;i++) {
+    const at=(loop===6 ? 11.71 : 9.98)+i*1.02+offset()
+    gems.push({at,ring:(i+flip+1)%2,pos:place(at),start:at-1.25,bonus:true})
+  }
+  const spikes = teeth.map(([time,track,v]) => {
+    const at = time + offset()
+    return {at,ring:track^flip,v,center:place(at),start:at-1.55}
+  })
+  return {quota,speed,gems,spikes}
+}
+
+export function newGame(day = '') {
+  const s = {day,score:0,loop:1,best:0,events:[],taught:false,hopped:false,status:'play'}
+  resetDial(s)
+  return s
+}
+
+function resetDial(s) {
+  Object.assign(s,layout(s.loop,s.day),{
+    time:0,world:0,pos:4.5,ring:0,hop:0,ticks:0,count:0,shield:true,combo:1,
+    charge:0,press:null,wave:null,crack:0,snaps:0,rescued:false,message:'',ttl:0
+  })
+}
+
+export const visible = (s,o) => !o.gone && s.world >= o.start
+export const toothPos = (s,o) => wrap(o.center + (s.world-o.at)*o.v)
+export const aligned = s => Math.abs(delta(s.pos,s.time)) <= RANGE + 1e-8
+export const gold = s => s.charge >= GOLD && s.charge <= LATE
+export const remaining = s => Math.max(0,10-s.time)
+export const goal = s => s.count >= s.quota && (s.loop!==2 || s.snaps>0) && (s.loop!==6 || s.rescued)
+export const actionKey = code => /^(Space|Enter|Arrow(Up|Right|Down|Left)|KeyZ)$/.test(code)
+
+function emit(s,type,data={}) { s.events.push({type,...data}) }
+function note(s,message,ttl=145) { s.message=message; s.ttl=ttl }
+
+function fail(s,reason) {
+  s.status='lost'
+  s.reason=reason
+  cancel(s)
+  emit(s,'loss')
+}
+function accident(s,reason) {
+  cancel(s)
+  s.combo=1
+  if (!s.shield) return fail(s,reason)
+  s.shield=false
+  s.crack=120
+  note(s,'Crystal spent')
+  emit(s,'shield',{pos:s.pos,ring:s.ring})
+}
+export function cancel(s) { s.press=null; s.charge=0 }
+
+function hop(s) {
+  if (s.hop) return
+  s.ring=1-s.ring
+  s.hop=14
+  if (!s.hopped) s.tapFade=26
+  s.hopped=true
+  emit(s,'hop')
+}
+
+function release(s,edge) {
+  if (edge==='tap') {
+    hop(s)
+    cancel(s)
+    return
+  }
+  if (s.charge > LATE) return accident(s,'Overwound')
+  if (gold(s)) {
+    const gain=Math.min(s.time,1.2+.8*(s.charge-GOLD)/(LATE-GOLD))
+    s.wave={age:0,from:s.time,gain}
+    s.best=Math.max(s.best,gain)
+    if (!s.taught) s.catchFade=32
+    s.taught=true
+    s.snaps++
+    s.combo=Math.min(5,s.combo+1)
+    s.score+=50*s.combo
+    note(s,'+'+gain.toFixed(2)+' s   ×'+s.combo)
+    emit(s,'snap',{gain})
+  } else if (s.charge) {
+    note(s,'Wait for gold',90)
+    emit(s,'weak')
+  } else if (edge==='up' && s.press.age < HOLD) hop(s)
+  cancel(s)
+}
+
+function gesture(s,edge) {
+  if (edge==='down' && !s.press) s.press={age:0,touched:false}
+  if (!s.press) return
+  if (edge==='up' || edge==='tap' || edge==='release') return release(s,edge)
+  const p=s.press
+  if (p.age<=BUFFER && aligned(s) && !s.wave) p.touched=true
+  p.age++
+  if (p.touched && p.age>=HOLD) {
+    if (!s.charge) emit(s,'catch')
+    s.charge++
+    if (s.charge===GOLD) emit(s,'gold')
+    if (s.charge===LATE+1) emit(s,'warn')
+    if (s.charge>=BREAK) accident(s,'Overwound')
+  }
+}
+
+function advanceWave(s) {
+  const w=s.wave
+  const progress=++w.age/SWEEP
+  s.time=w.from-w.gain*(1-(1-progress)**3)
+  for (const o of s.spikes) {
+    if (visible(s,o) && progress*338>=radius[o.ring]) {
+      o.gone=true
+      s.score+=25*s.combo
+      emit(s,'shatter',{pos:toothPos(s,o),ring:o.ring})
+    }
+  }
+  if (w.age===SWEEP) s.wave=null
+}
+
+function collect(s) {
+  for (const g of s.gems) {
+    if (!visible(s,g) || g.ring!==s.ring || Math.abs(delta(s.pos,g.pos))>.228) continue
+    g.gone=true
+    s.count++
+    const points=100*s.combo*(g.bonus?2:1)
+    s.score+=points
+    if (g.rescue) s.rescued=true
+    emit(s,'ruby',{pos:g.pos,ring:g.ring,points})
+  }
+  for (const o of s.spikes) {
+    if (!visible(s,o)) continue
+    if (s.world>o.at+.42 && s.loop!==1) { o.gone=true; continue }
+    if (s.ring!==o.ring || Math.abs(delta(s.pos,toothPos(s,o)))>.195) continue
+    if (s.loop===1 || s.crack || s.charge) continue
+    o.gone=true
+    accident(s,'Tooth strike')
+    break
+  }
+}
+
+function finish(s) {
+  if (!goal(s)) {
+    const why=s.count<s.quota?'Time up':s.loop===2?'No rewind':'Ruby lost'
+    return fail(s,why)
+  }
+  s.score+=500*s.loop
+  emit(s,'chime')
+  if (s.loop===6) { s.status='won'; cancel(s); return }
+  s.loop++
+  resetDial(s)
+}
+
+// The two edges of a quick tap can arrive in one render frame.
+export function step(s,edges=[]) {
+  s.events.length=0
+  if (s.status!=='play') return
+  s.ticks++
+  if (s.tapFade) s.tapFade--
+  if (s.catchFade) s.catchFade--
+  if (s.hop) s.hop--
+  if (s.crack) s.crack--
+  if (s.ttl) s.ttl--
+  if (!edges.length) gesture(s)
+  else for (const edge of edges) {
+    gesture(s,edge)
+    if (s.status!=='play') return
+  }
+  if (s.status!=='play') return
+  if (s.wave) return advanceWave(s)
+  const dt=(s.charge ? .54-.34*Math.min(1,s.charge/LATE) : 1)/RATE
+  const prev=Math.floor(s.time)
+  s.time+=dt
+  s.world+=dt
+  s.pos=wrap(4.5+s.world*s.speed)
+  if (Math.floor(s.time)!==prev && s.time<9.999999) emit(s,'tick')
+  collect(s)
+  if (s.time>=10-1e-8 && s.status==='play') finish(s)
+}

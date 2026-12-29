@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061924">
+<title>SECOND HAND</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas aria-label="Second Hand. Tap to hop rings. Hold as the marble meets the hand, then release on gold." tabindex="0"></canvas>
+<button id="info" class="round" aria-label="How to play and credits">i</button>
+<button id="sound" class="round" aria-label="Sound on" aria-pressed="true">
+<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M3 10H8L14 5V23L8 18H3Z" fill="currentColor"/>
+<path class="waves" d="M18 10Q22 14 18 18M21 6Q29 14 21 22"/>
+<path class="silent" d="M19 11L25 17M25 11L19 17"/>
+</svg></button>
+<div id="menu">
+<button id="play"><span>Play</span></button>
+<button id="daily" aria-label="Daily 10-Second Challenge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5H20V21H4ZM8 3V7M16 3V7M4 10H20M8 14H10M14 14H16M8 17H10"/></svg>Daily</button>
+<button id="demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Watch Demo</button>
+</div>
+<button id="exit" hidden>Exit demo</button>
+<div id="live" aria-live="polite"></div>
+<dialog aria-labelledby="guide">
+<h1 id="guide">Second Hand</h1>
+<div>
+<p><b>Tap</b> to hop between tracks. Gather the rubies before the hand completes its ten-second turn. Dodge the black teeth.</p>
+<p><b>Hold</b> as the marble meets the hand. <b>Release on gold</b> to win back time, break teeth and multiply points. One crystal per loop absorbs a hit or a late release.</p>
+<p>Touch, click, Space, Enter, any arrow or Z. R retries, M toggles sound, Esc opens the menu.</p>
+<p id="records"></p>
+<small>Built solo with AI coding assistance from GPT 6.3 Astra and Mistral 5 Flash under human direction. All art and audio are generated procedurally in Canvas 2D and Web Audio API. Zero external assets.</small>
+</div>
+<footer><button id="back">Back</button><button id="home">Main menu</button></footer>
+</dialog>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
