@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {newGame,step,layout,goal,remaining,crownPays,crownOpen,delta,wrap,visible,toothPos,CASH,UNLOCK,RATE,dateKey} from '../src/engine.js'
+import {newGame,step,cancel,layout,goal,remaining,crownPays,crownOpen,crownLesson,catchEligible,gold,delta,wrap,visible,toothPos,CASH,UNLOCK,RATE,dateKey} from '../src/engine.js'
 
 const won=(loop=3)=>{
   const s=newGame()
@@ -22,6 +22,7 @@ test('loop one never opens the crown and keeps its layout',()=>{
 })
 test('the crown opens once the loop is won, never before',()=>{
   const s=won()
+  s.crowns=1
   s.count=s.quota-1
   step(s)
   assert.equal(s.gate,null)
@@ -29,8 +30,28 @@ test('the crown opens once the loop is won, never before',()=>{
   step(s)
   assert(s.events.some(e=>e.type==='gate'))
   assert(!crownOpen(s))
-  while(!crownOpen(s)) step(s)
+  let opened=0
+  while(!crownOpen(s)) { step(s); opened+=s.events.filter(e=>e.type==='open').length }
+  assert.equal(opened,1,'the opening is announced on the tick the crown can be taken')
   assert(s.world-s.gate>=UNLOCK)
+})
+test('the first crown always leaves a second to read, and only the first one teaches',()=>{
+  for(let start=0;start<240;start+=3) {
+    const s=won(2)
+    s.count=0
+    for(let i=0;i<start;i++) step(s)
+    s.count=s.quota
+    s.ring=1
+    let ready=0
+    for(let i=0;i<RATE*8 && !s.exit && s.loop===2;i++) { step(s); if(crownOpen(s)) ready++ }
+    assert(s.exit,'no crown from start '+start)
+    assert(ready>=RATE*.95,'only '+ready+' ticks to choose from start '+start)
+    assert(crownLesson(s))
+    while(s.exit) step(s)
+    Object.assign(s,{count:s.quota,gems:[],spikes:[]})
+    while(s.gate===null) step(s)
+    assert(!crownLesson(s))
+  }
 })
 test('the outer track leaves at once and cashes one ruby per second left',()=>{
   const s=won()
@@ -104,4 +125,83 @@ test('coasting is never the best plan: leaving beats it and a clean stay beats b
     assert(leave>coast*1.2,day+' leave '+leave+' coast '+coast)
     assert(stay>leave,day+' stay '+stay+' leave '+leave)
   }
+})
+
+test('a hold invited by the lit arc is never cancelled by the crown',()=>{
+  let held=0
+  for(let time=8.4;time<9.6;time+=.02) for(let pos=9.2;pos<10.2;pos+=.04) {
+    const s=won()
+    s.crowns=1
+    s.world=(pos-4.5+100)/s.speed
+    s.pos=wrap(pos)
+    s.ring=1
+    s.time=time
+    s.gate=s.world-2
+    if(!catchEligible(s) || s.exit) continue
+    step(s,['down'])
+    assert(!s.exit,'swallowed on the press at '+time.toFixed(2)+' '+pos.toFixed(2))
+    for(let i=0;i<200 && !gold(s);i++) { step(s); assert(!s.exit,'swallowed at '+time.toFixed(2)+' '+pos.toFixed(2)) }
+    assert(gold(s))
+    step(s,['release'])
+    assert(s.wave)
+    held++
+  }
+  assert(held>100)
+})
+test('a tap that began before the crown still hops inside and stays',()=>{
+  const s=won()
+  s.crowns=1
+  s.ring=1
+  while(!crownOpen(s) || delta(s.pos,0)<-.1 || delta(s.pos,0)>0) step(s)
+  step(s,['down'])
+  for(let i=0;i<5;i++) step(s)
+  step(s,['tap'])
+  assert.equal(s.ring,0)
+  for(let i=0;i<20;i++) step(s)
+  assert(!s.exit)
+})
+test('a press still held out of the cash-out counts in the next loop, a finished one does not',()=>{
+  for(const [edges,hops] of [[{20:'down'},true],[{20:'down',30:'tap'},false],[{20:'down',30:'tap',50:'down'},true]]) {
+    const s=won()
+    reach(s,1)
+    for(let i=1;i<=CASH;i++) step(s,edges[i]?[edges[i]]:[])
+    assert.equal(s.loop,4)
+    assert.equal(!!s.press,hops)
+    for(let i=0;i<4;i++) step(s)
+    // The browser reports the whole press as long, because it began in the cash-out.
+    step(s,['release'])
+    assert.equal(s.ring,hops?1:0)
+    assert(!s.press)
+  }
+})
+test('a pause or a lost touch in the cash-out leaves no finger behind in the next loop',()=>{
+  const s=won()
+  reach(s,1)
+  for(let i=1;i<=CASH;i++) {
+    step(s,i===20?['down']:[])
+    if(i===30) cancel(s)
+  }
+  assert.equal(s.loop,4)
+  assert.equal(s.press,null)
+})
+test('a finger down since before the crown still counts when the next loop starts',()=>{
+  let seen=0
+  for(let start=0;start<120;start++) {
+    const s=won()
+    s.ring=1
+    let down=false, kept=false
+    for(let i=0;i<RATE*10 && !s.exit && s.loop===3 && s.status==='play';i++) {
+      const press=!down && i>=start*10 && s.gate!==null
+      kept=!!s.press
+      step(s,press?['down']:[])
+      down||=press
+    }
+    if(!s.exit || !kept) continue
+    assert.equal(s.exit.held,true)
+    for(let i=0;i<CASH;i++) step(s)
+    assert.equal(s.loop,4)
+    assert.equal(s.press?.carried,true)
+    seen++
+  }
+  assert(seen>0)
 })

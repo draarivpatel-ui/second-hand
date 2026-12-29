@@ -10,6 +10,7 @@ function synth() {
       this.events.push(v)
     },linearRampToValueAtTime(v,t){this.setValueAtTime(v,t)},
     exponentialRampToValueAtTime(v,t){assert(v>0);this.setValueAtTime(v,t)},
+    cancelScheduledValues(t){assert(t>=0)},
     setTargetAtTime(v,t,k){assert(k>0);this.setValueAtTime(v,t)}}
   }
   const context={currentTime:0,destination:{},sampleRate:44100,
@@ -120,4 +121,23 @@ test('peak limiting holds under simultaneous multi-shatter and lastsave stress',
   // Every source voice is stopped (no runaway oscillators)
   const voices=nodes.filter(n=>['Oscillator','BufferSource'].includes(n.name))
   assert(voices.every(n=>n.stopped))
+})
+
+test('a retry silences what is still ringing and starts the new run on a clean take',()=>{
+  const {mix,nodes}=synth()
+  const voices=()=>nodes.filter(n=>n.name==='Gain' && n.gain.events.length>2)
+  mix.step({events:[{type:'loss'}],charge:0,time:9,combo:1})
+  const old=new Set(voices().map(n=>n.dest))
+  assert.equal(old.size,1)
+  const [ringing]=old
+  assert.equal(ringing.gain.events.length,0)
+  mix.quiet(true)
+  mix.quiet(false)
+  assert.deepEqual(ringing.gain.events,[0])
+  assert.equal(nodes[0].gain.value,1)
+  mix.step({events:[{type:'hop'}],charge:0,ring:1,time:0,combo:1})
+  const next=voices().at(-1).dest
+  assert.notEqual(next,ringing)
+  assert.equal(next.dest,nodes[0])
+  assert.equal(next.gain.events.length,0)
 })

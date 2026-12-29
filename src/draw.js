@@ -1,4 +1,4 @@
-import {radius,delta,visible,toothPos,gold,goal,catchEligible,remaining,crownPays,UNLOCK,CASH,LATE,GOLD,BREAK,SWEEP,BUFFER,HOLD,medalFor} from './engine.js'
+import {radius,delta,visible,toothPos,gold,goal,catchEligible,remaining,crownPays,crownOpen,crownLesson,UNLOCK,CASH,LATE,GOLD,BREAK,SWEEP,BUFFER,HOLD,medalFor} from './engine.js'
 import {TAU,polar,place,linear,radial,metal,disc,path,arc,star,label,gear,title} from './art.js'
 
 const cream='#ffefcb',aqua='#85fff7',amber='#ffcd66',red='#ff6e76',sans='system-ui,sans-serif'
@@ -67,10 +67,24 @@ function ghostTap(c,x,y,p,close) {
 function gateway(c,s,t) {
   if(s.gate===null) return
   const p=s.exit?1:Math.min(1,(s.world-s.gate)/UNLOCK), ease=1-(1-p)**3
+  const lesson=crownLesson(s) && !s.exit, on=lesson?(s.ring?1:.4):1
   c.save()
+  // First opening only: the inner track answers the gateway with a turning arrow,
+  // and lamps that run on past ten. The track you are on is the one that glows.
+  if(lesson) {
+    c.globalAlpha=ease*(s.ring?.5:1)
+    for(let i=-3;i<=3;i++) if(i) place(c,...polar(i*.42,radius[0]),()=>{
+      path(c,[-5,-10,6,0,-5,10],null,aqua,5)
+    },i*.42*TAU/10)
+    place(c,0,-radius[0],()=>{
+      disc(c,0,0,24,'#07222c',aqua,3)
+      arc(c,12,1.6,9,aqua,4.5)
+      path(c,[1,-16,-2,-3,-12,-16],aqua)
+    })
+  }
   for(let i=0;i<7;i++) {
     const pos=10-.42-i*.27, wave=(t*1.7+i/7)%1
-    c.globalAlpha=ease*(1-i/10)*(.45+.55*(1-wave))
+    c.globalAlpha=on*ease*(1-i/10)*(.45+.55*(1-wave))
     place(c,...polar(pos,radius[1]),()=>path(c,[-6,-12,7,0,-6,12],null,'#ffe27a',6),(pos-10)*TAU/10)
   }
   c.globalAlpha=1
@@ -112,7 +126,7 @@ function plaque(c,s) {
 function marble(c,s,t,reduced) {
   const p=1-s.hop/14
   const out=s.exit?Math.min(1,s.exit.age/(CASH*.5)):0
-  const r=radius[s.ring]+(radius[1-s.ring]-radius[s.ring])*(1-p)+out*out*150
+  const r=radius[s.ring]+(radius[1-s.ring]-radius[s.ring])*(1-p)+(reduced?0:out*out*150)
   if(out>=1) return
   if(!reduced && !out) {
     for(let i=20;i>0;i--) {
@@ -123,7 +137,7 @@ function marble(c,s,t,reduced) {
   }
   const [x,y]=polar(s.pos,r)
   place(c,x,y,()=>{
-    c.globalAlpha=1-out**4
+    c.globalAlpha=1-(reduced?out:out**4)
     disc(c,0,0,47,radial(c,0,0,47,'#00ffffad','#14ffff00'))
     if(s.press && (s.press.age<=BUFFER || s.charge)) {
       disc(c,0,0,33,null,gold(s)?amber:aqua,5)
@@ -230,11 +244,11 @@ function shield(c,x,y,full) {
   })
 }
 // The one multiplier, struck on a brass medallion. Its ten beads fill as it climbs.
-function multiplier(c,s,t) {
+function multiplier(c,s,reduced) {
   const gone=s.fallen>1 && s.combo===1 && s.crack
   if(s.combo<2 && !gone) return
-  const fall=gone?1-s.crack/120:0
-  const pop=s.wave?Math.max(0,1-s.wave.age/20):0
+  const fall=gone && !reduced?1-s.crack/120:0
+  const pop=s.wave && !reduced?Math.max(0,1-s.wave.age/20):0
   c.save()
   c.globalAlpha=gone?Math.min(1,s.crack/50):1
   place(c,0,84+fall*fall*70,()=>{
@@ -268,14 +282,17 @@ function hud(c,s,wide,demo) {
   else if(gold(s)) { text='Release on gold'; col=amber }
   else if(s.charge) {text='Bend…'; col=aqua}
   else if(s.press && catchEligible(s)) text='Armed'
-  else if(s.press && s.press.age>=HOLD) text='Missed'
-  else if(s.ttl) text=s.message
+  else if(s.press && s.press.age>=HOLD && !s.press.carried) text='Missed'
+  else if(crownLesson(s) && crownOpen(s)) {
+    text=s.ring?'Outer track: leave':'Inner track: stay'
+    col=s.ring?amber:aqua
+  } else if(s.ttl) text=s.message
   else if(!s.hopped) text='Tap to hop'
   else if(!s.taught && catchEligible(s)) text='Hold to rewind'
   else if(s.loop===2 && !s.snaps) text='Rewind once'
   else if(s.loop===3 && s.shield && s.world<3) text='Crystal saves once'
   else if(s.loop===6 && !s.rescued) text=s.snaps?'Find the star ruby':'Rewind to rescue'
-  else if(goal(s)) { text=s.gate===null?'Loop secured':'Crown open'; col=s.gate===null?aqua:amber }
+  else if(goal(s)) { text=crownOpen(s)?'Crown open':'Loop secured'; col=crownOpen(s)?amber:aqua }
   else if(s.loop===5) text='Chase the ×2'
   else if(s.loop===4) text='Dodge the teeth'
   else text='Collect rubies'
@@ -357,7 +374,7 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     }
     c.restore()
   }
-  if(s.status==='play') multiplier(c,s,t)
+  if(s.status==='play') multiplier(c,s,reduced)
   if(s.status==='play') plaque(c,s)
   // Floating callout text (multi-shatter, last-second save)
   if(s.status==='play' && !s.exit && s.calloutTtl>0 && s.callout) {

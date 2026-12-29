@@ -164,9 +164,9 @@ function simulate() {
   for(const ev of game.events) {
     if(ev.ring!=null) fx.push({...ev,age:0,color:ev.type==='ruby'?'#ff3058':ev.type==='shield'?'#7befff':'#ffb446'})
     if(['chime','loss','snap','ruby','shatter','exit','lastsave','multishatter'].includes(ev.type) && !demo) update(record,game)
-    if(['chime','loss','gold','gate','shield','lastsave','multishatter'].includes(ev.type)) {
+    if(['chime','loss','gold','open','shield','lastsave','multishatter'].includes(ev.type)) {
       el('live').textContent=game.status==='lost'?game.reason:game.status==='won'?'Rescued':
-        ev.type==='gold'?'Release':ev.type==='shield'?'Crystal spent':ev.type==='gate'?'Crown open':
+        ev.type==='gold'?'Release':ev.type==='shield'?'Crystal spent':ev.type==='open'?(game.crowns===1?'Crown open. Outer track leaves, inner track stays':'Crown open'):
         ev.type==='lastsave'?'Last second save':ev.type==='multishatter'?'Multi shatter':'Loop '+game.loop
     }
   }

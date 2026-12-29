@@ -3,7 +3,7 @@
 export const RATE = 120, HOLD = 16, BUFFER = 30, RANGE = .49
 export const GOLD = 60, LATE = 120, BREAK = 148, SWEEP = 54, TOP = 10
 // The crown takes this long to open and this many ticks to pay the stolen seconds.
-export const UNLOCK = .8, CASH = 60
+export const UNLOCK = .8, CASH = 60, READ = 1
 const bendRate = q => .54-.34*Math.min(1,q/LATE)
 // Dial time spent bending from the catch to a comfortable gold release.
 const BEND = Array.from({length:GOLD+12},(_,i)=>bendRate(i+1)/RATE).reduce((a,b)=>a+b)
@@ -72,7 +72,7 @@ export function layout(loop, day = '') {
 
 export function newGame(day = '') {
   const s = {day,score:0,loop:1,best:0,events:[],taught:false,hopped:false,status:'play',
-    combo:1,bestCombo:1,teethShattered:0,timeStolen:0,crystalsLost:0,lastSave:false}
+    combo:1,bestCombo:1,crowns:0,teethShattered:0,timeStolen:0,crystalsLost:0,lastSave:false}
   resetDial(s)
   return s
 }
@@ -81,7 +81,7 @@ function resetDial(s) {
   Object.assign(s,layout(s.loop,s.day),{
     time:0,world:0,pos:4.5,ring:0,hop:0,ticks:0,count:0,shield:true,
     charge:0,press:null,wave:null,crack:0,snaps:0,rescued:false,message:'',ttl:0,
-    recoil:0,fallen:0,callout:'',calloutTtl:0,gate:null,exit:null
+    recoil:0,fallen:0,callout:'',calloutTtl:0,gate:null,unlocked:false,exit:null
   })
 }
 
@@ -121,6 +121,8 @@ export const goal = s => s.count >= s.quota && (s.loop!==2 || s.snaps>0) && (s.l
 // Every second left on the dial is worth one ruby when the marble takes the crown.
 export const crownPays = s => Math.round(remaining(s)*100)*s.combo
 export const crownOpen = s => s.gate!==null && s.world-s.gate >= UNLOCK
+// The first opening of a run teaches the two tracks. Later ones stay quiet.
+export const crownLesson = s => s.crowns===1 && s.gate!==null
 export const actionKey = code => /^(Space|Enter|Arrow(Up|Right|Down|Left)|KeyZ)$/.test(code)
 
 function emit(s,type,data={}) { s.events.push({type,...data}) }
@@ -143,7 +145,12 @@ function accident(s,reason) {
   note(s,'Crystal spent')
   emit(s,'shield',{pos:s.pos,ring:s.ring})
 }
-export function cancel(s) { s.press=null; s.charge=0 }
+export function cancel(s) {
+  s.press=null
+  s.charge=0
+  // A pause or a lost touch in the middle of a cash-out must not leave a finger behind.
+  if (s.exit) s.exit.held=false
+}
 
 function hop(s) {
   if (s.hop) return
@@ -187,7 +194,7 @@ function release(s,edge) {
   } else if (s.charge) {
     note(s,'Wait for gold',90)
     emit(s,'weak')
-  } else if (edge==='up' && s.press.age < HOLD) hop(s)
+  } else if ((edge==='up' || s.press.carried) && s.press.age < HOLD) hop(s)
   cancel(s)
 }
 
@@ -267,23 +274,40 @@ function collect(s) {
 // the loop at once and cashes the seconds left. Passing on the inner track stays.
 function crown(s) {
   if (s.gate===null) {
-    if (s.loop>1 && goal(s)) { s.gate=s.world; emit(s,'gate') }
+    if (s.loop===1 || !goal(s)) return
+    // The first crown waits for the next lap if this one leaves no time to choose.
+    const near=wrap(-s.pos)/s.speed
+    if (!s.crowns && near<UNLOCK+READ && remaining(s)>near+10/s.speed+.1) return
+    s.gate=s.world
+    s.crowns++
+    emit(s,'gate')
     return
   }
+  if (crownOpen(s) && !s.unlocked) { s.unlocked=true; emit(s,'open') }
   const past=delta(s.pos,0)
   if (!crownOpen(s) || s.ring!==1 || s.charge || past<-.04 || past>.2) return
-  s.exit={age:0,from:s.time,pays:crownPays(s),paid:0}
+  // A press already down has priority: a hold the lit arc invited goes on to bend,
+  // and a tap still in progress may yet hop inside before the marble is past.
+  if (s.press && (catchEligible(s) || (s.press.age<HOLD && past<.15))) return
+  const held=!!s.press
   cancel(s)
+  s.exit={age:0,from:s.time,pays:crownPays(s),paid:0,held}
   emit(s,'exit',{pos:0,ring:1,points:s.exit.pays})
 }
-function advanceExit(s) {
-  const x=s.exit, p=++x.age/CASH, eased=p*p*(3-2*p)
+function advanceExit(s,edges) {
+  const x=s.exit
+  for (const edge of edges) x.held=edge==='down'
+  const p=++x.age/CASH, eased=p*p*(3-2*p)
   const due=Math.round(x.pays*eased)
   s.time=x.from+(10-x.from)*eased
   s.score+=due-x.paid
   x.paid=due
   if (x.age%6===0) emit(s,'cash',{step:x.age/6})
-  if (x.age===CASH) finish(s)
+  if (x.age===CASH) {
+    finish(s)
+    // A finger still down when the next loop starts is a fresh press from tick zero.
+    if (x.held && s.status==='play') s.press={age:0,touched:false,carried:true}
+  }
 }
 function finish(s) {
   if (!goal(s)) {
@@ -309,7 +333,7 @@ export function step(s,edges=[]) {
   if (s.ttl) s.ttl--
   if (s.recoil) s.recoil=Math.max(0,s.recoil-.35)
   if (s.calloutTtl) { s.calloutTtl--; if (!s.calloutTtl) s.callout='' }
-  if (s.exit) return advanceExit(s)
+  if (s.exit) return advanceExit(s,edges)
   if (!edges.length) gesture(s)
   else for (const edge of edges) {
     gesture(s,edge)

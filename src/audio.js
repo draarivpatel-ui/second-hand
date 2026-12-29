@@ -15,6 +15,11 @@ export function instrument(c) {
   const samples=noise.getChannelData(0),roll=random('escapement')
   for (let i=0;i<samples.length;i++) samples[i]=roll()*2-1
   let coil=null
+  // Every sound plays into the current take. Ending a take fades out whatever is
+  // still ringing, so an instant retry never starts under the last run's glass.
+  let take
+  const fresh=()=>{ take=c.createGain(); take.connect(bus) }
+  fresh()
   function hit(f,end,vol,duration,type='sine',attack=.004,delay=0) {
     const t=c.currentTime+delay, g=c.createGain()
     let src,pitch
@@ -37,7 +42,7 @@ export function instrument(c) {
     g.gain.setValueAtTime(0,t)
     g.gain.linearRampToValueAtTime(vol,t+attack)
     g.gain.exponentialRampToValueAtTime(.0001,t+duration)
-    g.connect(bus)
+    g.connect(take)
     src.start(t)
     src.stop(t+duration+.005)
   }
@@ -115,7 +120,7 @@ export function instrument(c) {
         const osc=c.createOscillator(), amp=c.createGain()
         amp.gain.value=0
         osc.type='triangle'
-        osc.connect(amp).connect(bus)
+        osc.connect(amp).connect(take)
         osc.start()
         coil={osc,amp}
       }
@@ -134,7 +139,11 @@ export function instrument(c) {
     },
     quiet(value) {
       bus.gain.value=value?0:1
-      if (value) bend(0)
+      if (!value) return
+      bend(0)
+      take.gain.cancelScheduledValues(c.currentTime)
+      take.gain.setTargetAtTime(0,c.currentTime,.004)
+      fresh()
     },
     resume() { if (c.state==='suspended') c.resume().catch(()=>{}) }
   }
