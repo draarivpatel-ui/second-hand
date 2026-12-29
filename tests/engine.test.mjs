@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {newGame,step,RATE,GOLD,LATE,BREAK,BUFFER,HOLD,SWEEP,wrap,delta,aligned,visible,gold,
-  layout,dateKey,actionKey,cancel,goal} from '../src/engine.js'
+  layout,dateKey,actionKey,cancel,goal,inputTime
+} from '../src/engine.js'
 import {pilot} from '../src/demo.js'
 
 function advance(s,n,edges=[]) {
@@ -265,4 +266,12 @@ test('timestamped quick tap survives a delayed pointerup callback',()=>{
   advance(s,20)
   step(s,['down','release'])
   assert.equal(s.ring,1)
+})
+
+test('an input stamp from another clock cannot move game time',()=>{
+  assert.equal(inputTime(4990,5000),4990)
+  assert.equal(inputTime(5000,5000),5000)
+  assert.equal(inputTime(1798585000000,5000),5000)
+  assert.equal(inputTime(5001,5000),5000)
+  assert.equal(inputTime(12,5000),5000)
 })

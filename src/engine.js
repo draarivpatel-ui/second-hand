@@ -358,3 +358,7 @@ export function step(s,edges=[]) {
   if (s.time>=10-1e-8) return finish(s)
   crown(s)
 }
+
+// Some browsers stamp input events on another clock. Trust a stamp only when it
+// is recent, or one press could move game time ahead and stop the watch.
+export const inputTime=(stamp,now)=>stamp<=now && now-stamp<1000?stamp:now

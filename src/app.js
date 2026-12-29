@@ -1,4 +1,4 @@
-import {newGame,step,actionKey,cancel,dateKey,RATE,HOLD} from './engine.js'
+import {newGame,step,actionKey,cancel,dateKey,inputTime,RATE,HOLD} from './engine.js'
 import {pilot} from './demo.js'
 import {instrument} from './audio.js'
 import {read,update} from './save.js'
@@ -97,25 +97,26 @@ function about() {
   el('records').textContent='Personal bests · Loop '+record.loop+' · '+record.score+' points · '+record.rewind.toFixed(2)+' s rewound'
   guide.showModal()
 }
-function down(id,timestamp) {
+function down(id,stamp) {
   if(guide.open || owner!=null) return
   if(demo) return home()
   if(!menu.hidden || game.status!=='play') return start(menu.hidden?game.day:'')
   canvas.focus()
   unlock()
-  advanceTo(timestamp)
-  pressedAt=timestamp
+  const time=inputTime(stamp,performance.now())
+  advanceTo(time)
+  pressedAt=time
   owner=id
   edges.push('down')
 }
-function up(id,timestamp) {
+function up(id,stamp) {
   if(owner!==id) return
+  const time=inputTime(stamp,performance.now())
   // Event delivery can be delayed by a busy compositor, especially on touch.
   // Prefer the actual press duration to the interval between callbacks.
-  advanceTo(timestamp)
+  advanceTo(time)
   owner=null
-  edges.push(timestamp-pressedAt < 1000*HOLD/RATE ? 'tap' : 'release')
-
+  edges.push(time-pressedAt < 1000*HOLD/RATE ? 'tap' : 'release')
 }
 el('play').onclick=()=>start()
 el('daily').onclick=()=>start(dateKey())
