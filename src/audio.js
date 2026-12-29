@@ -73,9 +73,9 @@ export function instrument(c) {
         hit(118,42,.28,.38)
         hit(360,5500,.48,.46,'noise',.31)
         hit(920,140,.11,.42,'triangle',.09)
-        const streak=e?.streak||1
-        if (streak>=2) {
-          const base=660*Math.pow(2,(streak-2)*2/12)
+        const combo=e?.combo||1
+        if (combo>2) {
+          const base=660*Math.pow(2,(combo-3)*2/12)
           bell(base,.13,.5)
           bell(base*1.5,.07,.38)
         }
@@ -103,6 +103,9 @@ export function instrument(c) {
         for(let i=0;i<5;i++) hit(2390+i*327,1120+i*448,.06,.33,'sine',.003,i*.023)
         if (type==='loss') hit(240,38,.3,.84,'triangle')
         break
+      case 'gate': bell(784,.12,.7); bell(1175,.1,.9); hit(300,900,.1,.3,'noise',.05); break
+      case 'exit': hit(500,5200,.3,.4,'noise',.05); bell(1046.5,.14,.8); break
+      case 'cash': bell(700*2**((e?.step||1)/12),.07,.22); break
       case 'chime': bell(523,.21,1.4); bell(784,.11,1.1); break
     }
   }

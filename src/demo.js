@@ -1,4 +1,4 @@
-import {delta, visible, wrap, toothPos} from './engine.js'
+import {delta, visible, wrap, toothPos, remaining, catchEligible} from './engine.js'
 
 // Drive the same button as the player. Look ahead along the current orbit,
 // avoiding approaching teeth before taking the shortest path to a jewel.
@@ -7,9 +7,9 @@ export function pilot(s) {
     if (s.charge>=100 || (!s.charge && s.press.age>32)) return ['up']
     return []
   }
-  if (s.wave || s.hop) return []
+  if (s.wave || s.hop || s.exit) return []
   const gap=delta(s.pos,s.time)
-  if (gap>-.65 && gap<-.48 && s.snaps<2 && s.time<9.55) {
+  if (gap>-.65 && gap<-.48 && s.snaps<3 && catchEligible(s)) {
     return ['down']
   }
   let target=s.ring, nearest=.46
@@ -19,6 +19,12 @@ export function pilot(s) {
       target=g.ring
       nearest=distance
     }
+  }
+  // The open crown is on the outer track. Take it on the last lap that fits, or
+  // once three rewinds are banked. Until then pass on the inside and stay.
+  if (s.gate!==null) {
+    const crown=wrap(-s.pos)/s.speed
+    if (crown<.45) target=s.snaps>=3 || remaining(s)-crown<10/s.speed+.3 ? 1 : 0
   }
   for (const o of s.spikes) {
     if (!visible(s,o) || s.loop===1) continue

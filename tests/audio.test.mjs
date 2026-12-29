@@ -66,22 +66,22 @@ test('effects terminate through a bounded compressor chain',()=>{
   assert(ceiling.curve.every(n=>Math.abs(n)<1))
   assert.equal(ceiling.dest,context.destination)
 })
-test('streak chimes ascend in pitch for x2, x3, x4',()=>{
+test('multiplier chimes ascend in pitch for x3, x4, x5',()=>{
   const bases=[]
-  for(const streak of [2,3,4]) {
+  for(const combo of [3,4,5]) {
     const {mix,nodes}=synth()
-    mix.step({events:[{type:'snap',streak}],charge:0,time:3,combo:1})
+    mix.step({events:[{type:'snap',combo}],charge:0,time:3,combo})
     // Collect first-frequency values from all oscillators, excluding the
     // base snap voice frequencies (118 Hz body, 920 Hz triangle).
     const freqs=nodes.filter(n=>n.name==='Oscillator'&&n.frequency.events.length>0)
       .map(o=>o.frequency.events[0])
       .filter(f=>f!==118&&f!==920)
-    // The streak chime fundamental is the lowest remaining frequency.
+    // The chime fundamental is the lowest remaining frequency.
     bases.push(Math.min(...freqs))
   }
   const expected=[2,3,4].map(k=>660*Math.pow(2,(k-2)*2/12))
-  bases.forEach((b,i)=>assert(Math.abs(b-expected[i])<1,'streak '+(i+2)+' base '+b+' expected '+expected[i]))
-  assert(bases[0]<bases[1]&&bases[1]<bases[2],'streak chime pitches should ascend')
+  bases.forEach((b,i)=>assert(Math.abs(b-expected[i])<1,'multiplier '+(i+3)+' base '+b+' expected '+expected[i]))
+  assert(bases[0]<bases[1]&&bases[1]<bases[2],'chime pitches should ascend')
 })
 test('final-2s double-tick creates more nodes than normal tick',()=>{
   const countAt=(time)=>{
@@ -100,7 +100,7 @@ test('peak limiting holds under simultaneous multi-shatter and lastsave stress',
     mix.step({events:[
       {type:'multishatter',count:4},
       {type:'lastsave'},
-      {type:'snap',streak:4},
+      {type:'snap',combo:10},
       {type:'shatter'},
       {type:'loss'},
       {type:'tick'}

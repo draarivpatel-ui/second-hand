@@ -1,7 +1,12 @@
 // Positions are clock seconds clockwise from the crown. World time drives the
 // orbit and encounter chart. Only dial time runs backwards on a release.
 export const RATE = 120, HOLD = 16, BUFFER = 30, RANGE = .49
-export const GOLD = 60, LATE = 120, BREAK = 148, SWEEP = 54
+export const GOLD = 60, LATE = 120, BREAK = 148, SWEEP = 54, TOP = 10
+// The crown takes this long to open and this many ticks to pay the stolen seconds.
+export const UNLOCK = .8, CASH = 60
+const bendRate = q => .54-.34*Math.min(1,q/LATE)
+// Dial time spent bending from the catch to a comfortable gold release.
+const BEND = Array.from({length:GOLD+12},(_,i)=>bendRate(i+1)/RATE).reduce((a,b)=>a+b)
 export const radius = [163, 246]
 export const wrap = x => ((x % 10) + 10) % 10
 export const delta = (a,b) => wrap(a-b+5)-5
@@ -56,48 +61,66 @@ export function layout(loop, day = '') {
     const at = time + offset()
     return {at,ring:track^flip,v,center:place(at),start:at-1.55}
   })
+  // Stolen time is contested too. From loop three on, a tooth follows each extra
+  // ruby on the same track, so staying for more is earned and never a free ride.
+  if (loop>2) for (const [i,g] of gems.slice(-5).entries()) {
+    const at=g.at+.51
+    spikes.push({at,ring:g.ring,v:i%2?-.9:.9,center:place(at),start:at-1.55})
+  }
   return {quota,speed,gems,spikes}
 }
 
 export function newGame(day = '') {
   const s = {day,score:0,loop:1,best:0,events:[],taught:false,hopped:false,status:'play',
-    streak:1,bestStreak:1,teethShattered:0,timeStolen:0,crystalsLost:0,lastSave:false}
+    combo:1,bestCombo:1,teethShattered:0,timeStolen:0,crystalsLost:0,lastSave:false}
   resetDial(s)
   return s
 }
 
 function resetDial(s) {
   Object.assign(s,layout(s.loop,s.day),{
-    time:0,world:0,pos:4.5,ring:0,hop:0,ticks:0,count:0,shield:true,combo:1,
+    time:0,world:0,pos:4.5,ring:0,hop:0,ticks:0,count:0,shield:true,
     charge:0,press:null,wave:null,crack:0,snaps:0,rescued:false,message:'',ttl:0,
-    recoil:0,callout:'',calloutTtl:0
+    recoil:0,fallen:0,callout:'',calloutTtl:0,gate:null,exit:null
   })
 }
 
 export function medalFor(s) {
   if (s.status!=='won') return null
-  if (s.crystalsLost===0 && s.score>=30000) return {name:'TOURBILLON',color:'#ffdc91',rank:4}
-  if (s.score>=24000) return {name:'GOLD',color:'#ffcd66',rank:3}
-  if (s.score>=18000) return {name:'SILVER',color:'#c8c8d8',rank:2}
+  if (s.crystalsLost===0 && s.score>=100000) return {name:'TOURBILLON',color:'#ffdc91',rank:4}
+  if (s.score>=75000) return {name:'GOLD',color:'#ffcd66',rank:3}
+  if (s.score>=45000) return {name:'SILVER',color:'#c8c8d8',rank:2}
   return {name:'BRONZE',color:'#cd7f32',rank:1}
 }
 
 export const visible = (s,o) => !o.gone && s.world >= o.start
 export const toothPos = (s,o) => wrap(o.center + (s.world-o.at)*o.v)
 export const aligned = s => Math.abs(delta(s.pos,s.time)) <= RANGE + 1e-8
-// True when a press started on this exact tick is guaranteed to catch: either the
-// marble is aligned now, or it aligns inside the press buffer while approaching
-// from behind. Both the lit catch arc and the hold prompt drink from this one
-// predicate so a visible prompt never ends in "Armed" then "Missed".
+// Can a hold that catches after this many more ticks still reach gold before ten?
+const timely = (s,ticks) => s.time + ticks/RATE + BEND < 10
+// True when the current press, or one started on this exact tick, is guaranteed to
+// catch and to reach gold in time: the marble is aligned now, or it aligns inside
+// the press buffer while approaching from behind. The lit arc, the hold prompt and
+// the engine agree on this, so a lit arc never leads to a hold that cannot pay.
 export const catchEligible = s => {
-  if (s.wave || s.charge) return false
+  if (s.wave || s.charge || s.exit) return false
+  if (s.press?.touched) return true
+  const age = s.press ? s.press.age : 0
   const gap = delta(s.pos,s.time)
-  if (Math.abs(gap) <= RANGE + 1e-8) return true
-  return gap < 0 && gap >= -RANGE - (s.speed - 1) * (BUFFER - 2) / RATE
+  let wait = 0
+  if (Math.abs(gap) > RANGE + 1e-8) {
+    if (gap > 0) return false
+    wait = Math.ceil((-RANGE-gap)*RATE/(s.speed-1) - 1e-6)
+  }
+  if (age+wait > (s.press ? BUFFER : BUFFER-2)) return false
+  return timely(s,Math.max(HOLD-1-age,wait))
 }
 export const gold = s => s.charge >= GOLD && s.charge <= LATE
 export const remaining = s => Math.max(0,10-s.time)
 export const goal = s => s.count >= s.quota && (s.loop!==2 || s.snaps>0) && (s.loop!==6 || s.rescued)
+// Every second left on the dial is worth one ruby when the marble takes the crown.
+export const crownPays = s => Math.round(remaining(s)*100)*s.combo
+export const crownOpen = s => s.gate!==null && s.world-s.gate >= UNLOCK
 export const actionKey = code => /^(Space|Enter|Arrow(Up|Right|Down|Left)|KeyZ)$/.test(code)
 
 function emit(s,type,data={}) { s.events.push({type,...data}) }
@@ -107,13 +130,12 @@ function fail(s,reason) {
   s.status='lost'
   s.reason=reason
   cancel(s)
-  s.streak=1
   emit(s,'loss')
 }
 function accident(s,reason) {
   cancel(s)
+  s.fallen=s.combo
   s.combo=1
-  s.streak=1
   if (!s.shield) return fail(s,reason)
   s.shield=false
   s.crystalsLost++
@@ -141,17 +163,17 @@ function release(s,edge) {
   if (s.charge > LATE) return accident(s,'Overwound')
   if (gold(s)) {
     const gain=Math.min(s.time,1.2+.8*(s.charge-GOLD)/(LATE-GOLD))
-    const mult=s.streak
-    s.wave={age:0,from:s.time,gain,mult,shattered:0}
+    s.wave={age:0,from:s.time,gain,shattered:0}
     s.best=Math.max(s.best,gain)
     if (!s.taught) s.catchFade=32
     s.taught=true
     s.snaps++
-    s.combo=Math.min(5,s.combo+1)
+    // One multiplier for everything. It rises here, before anything is paid, so the
+    // badge already shows the exact rate that this rewind and its sweep pay out.
+    s.combo=Math.min(TOP,s.combo+1)
+    s.bestCombo=Math.max(s.bestCombo,s.combo)
     s.timeStolen+=gain
-    s.score+=50*s.combo*mult
-    // The streak advances only when the sweep finishes (see advanceWave), so the
-    // dial badge, score line and callout all show the paid streak during the rewind.
+    s.score+=100*s.combo
     if (s.time>=8 && s.time-gain<8) {
       s.lastSave=true
       s.score+=500
@@ -159,9 +181,9 @@ function release(s,edge) {
       s.calloutTtl=180
       emit(s,'lastsave')
     } else {
-      note(s,'+'+gain.toFixed(2)+' s   ×'+s.combo+(mult>1?'  ×'+mult+' STREAK':''))
+      note(s,'+'+gain.toFixed(2)+' s')
     }
-    emit(s,'snap',{gain,streak:mult})
+    emit(s,'snap',{gain,combo:s.combo})
   } else if (s.charge) {
     note(s,'Wait for gold',90)
     emit(s,'weak')
@@ -174,7 +196,7 @@ function gesture(s,edge) {
   if (!s.press) return
   if (edge==='up' || edge==='tap' || edge==='release') return release(s,edge)
   const p=s.press
-  if (p.age<=BUFFER && aligned(s) && !s.wave) p.touched=true
+  if (p.age<=BUFFER && aligned(s) && !s.wave && timely(s,Math.max(HOLD-1-p.age,0)-1e-6)) p.touched=true
   p.age++
   if (p.touched && p.age>=HOLD) {
     if (!s.charge) emit(s,'catch')
@@ -194,34 +216,30 @@ function advanceWave(s) {
       o.gone=true
       w.shattered++
       s.teethShattered++
-      s.score+=25*s.combo*w.mult
+      s.score+=50*s.combo
       emit(s,'shatter',{pos:toothPos(s,o),ring:o.ring})
       if (w.shattered===2) {
         s.callout='DOUBLE SHATTER!'
         s.calloutTtl=150
         s.recoil=4
-        s.score+=200*w.mult
+        s.score+=100*s.combo
         emit(s,'multishatter',{count:2})
       } else if (w.shattered===3) {
         s.callout='TRIPLE SHATTER!'
         s.calloutTtl=150
         s.recoil=5.5
-        s.score+=400*w.mult
+        s.score+=200*s.combo
         emit(s,'multishatter',{count:3})
       } else if (w.shattered===4) {
-        s.callout='+1.4s REWIND'
+        s.callout='QUADRUPLE SHATTER!'
         s.calloutTtl=150
         s.recoil=6.5
-        s.score+=800*w.mult
+        s.score+=400*s.combo
         emit(s,'multishatter',{count:4})
       }
     }
   }
-  if (w.age===SWEEP) {
-    s.wave=null
-    s.streak=Math.min(4,s.streak+1)
-    s.bestStreak=Math.max(s.bestStreak,s.streak)
-  }
+  if (w.age===SWEEP) s.wave=null
 }
 
 function collect(s) {
@@ -245,6 +263,28 @@ function collect(s) {
   }
 }
 
+// Once the loop is won, the crown opens on the outer track. Rolling through ends
+// the loop at once and cashes the seconds left. Passing on the inner track stays.
+function crown(s) {
+  if (s.gate===null) {
+    if (s.loop>1 && goal(s)) { s.gate=s.world; emit(s,'gate') }
+    return
+  }
+  const past=delta(s.pos,0)
+  if (!crownOpen(s) || s.ring!==1 || s.charge || past<-.04 || past>.2) return
+  s.exit={age:0,from:s.time,pays:crownPays(s),paid:0}
+  cancel(s)
+  emit(s,'exit',{pos:0,ring:1,points:s.exit.pays})
+}
+function advanceExit(s) {
+  const x=s.exit, p=++x.age/CASH, eased=p*p*(3-2*p)
+  const due=Math.round(x.pays*eased)
+  s.time=x.from+(10-x.from)*eased
+  s.score+=due-x.paid
+  x.paid=due
+  if (x.age%6===0) emit(s,'cash',{step:x.age/6})
+  if (x.age===CASH) finish(s)
+}
 function finish(s) {
   if (!goal(s)) {
     const why=s.count<s.quota?'Time up':s.loop===2?'No rewind':'Ruby lost'
@@ -269,6 +309,7 @@ export function step(s,edges=[]) {
   if (s.ttl) s.ttl--
   if (s.recoil) s.recoil=Math.max(0,s.recoil-.35)
   if (s.calloutTtl) { s.calloutTtl--; if (!s.calloutTtl) s.callout='' }
+  if (s.exit) return advanceExit(s)
   if (!edges.length) gesture(s)
   else for (const edge of edges) {
     gesture(s,edge)
@@ -276,7 +317,7 @@ export function step(s,edges=[]) {
   }
   if (s.status!=='play') return
   if (s.wave) return advanceWave(s)
-  const dt=(s.charge ? .54-.34*Math.min(1,s.charge/LATE) : 1)/RATE
+  const dt=(s.charge ? bendRate(s.charge) : 1)/RATE
   const prevTime=s.time
   s.time+=dt
   s.world+=dt
@@ -289,5 +330,7 @@ export function step(s,edges=[]) {
     }
   }
   collect(s)
-  if (s.time>=10-1e-8 && s.status==='play') finish(s)
+  if (s.status!=='play') return
+  if (s.time>=10-1e-8) return finish(s)
+  crown(s)
 }

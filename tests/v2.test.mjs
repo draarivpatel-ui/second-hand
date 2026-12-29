@@ -20,74 +20,54 @@ function forceSnap(s) {
   while(s.wave && s.status==='play') step(s)
 }
 
-test('streak multiplier escalates x1 to x2 to x3 to x4 on consecutive rewinds',()=>{
+test('the multiplier rises one step per gold release, pays that step at once and stops at x10',()=>{
   const s=newGame()
   clean(s)
-  advance(s,RATE*3)  // reach t=3.0s
-  assert.equal(s.streak,1)
-  const scoreBefore=s.score
-  forceSnap(s)
-  assert.equal(s.streak,2)
-  assert.equal(s.bestStreak,2)
-  // First rewind used multiplier x1: score += 50*combo*1 where combo became 2
-  assert.equal(s.score-scoreBefore,50*2*1)
-  // Second consecutive rewind uses x2
-  advance(s,RATE*2)
-  const score2=s.score
-  forceSnap(s)
-  assert.equal(s.streak,3)
-  assert.equal(s.bestStreak,3)
-  // combo is now 3, mult was 2: score += 50*3*2
-  assert.equal(s.score-score2,50*3*2)
-  // Third uses x3
-  advance(s,RATE*2)
-  const score3=s.score
-  forceSnap(s)
-  assert.equal(s.streak,4)
-  assert.equal(s.score-score3,50*4*3)
-  // Fourth uses x4 (capped)
-  advance(s,RATE*2)
-  const score4=s.score
-  forceSnap(s)
-  assert.equal(s.streak,4)
-  assert.equal(s.score-score4,50*5*4)
+  advance(s,RATE*3)
+  assert.equal(s.combo,1)
+  for(let i=0;i<12;i++) {
+    s.time=3
+    const before=s.score, now=Math.min(10,s.combo+1)
+    forceSnap(s)
+    assert.equal(s.combo,now)
+    assert.equal(s.bestCombo,now)
+    assert.equal(s.score-before,100*now)
+  }
+  assert.equal(s.combo,10)
 })
 
-test('streak resets to x1 when a crystal is lost',()=>{
+test('the multiplier drops to x1 when a crystal is lost, then climbs again',()=>{
   const s=newGame()
   clean(s)
   advance(s,RATE*3)
   forceSnap(s)
-  assert.equal(s.streak,2)
-  // Lose the crystal via overwind (charge past LATE, then release)
+  forceSnap(s)
+  assert.equal(s.combo,3)
   s.press={age:16,touched:true}
   s.charge=LATE+1
   step(s,['up'])
   assert.equal(s.shield,false)
-  assert.equal(s.streak,1)
+  assert.equal(s.combo,1)
+  assert.equal(s.fallen,3)
   assert.equal(s.crystalsLost,1)
-  // Next rewind starts back at x1
   advance(s,RATE*2)
-  const scoreBefore=s.score
+  const before=s.score
   forceSnap(s)
-  assert.equal(s.streak,2)
-  // combo was reset to 1 by accident, now 2; mult was 1
-  assert.equal(s.score-scoreBefore,50*2*1)
+  assert.equal(s.combo,2)
+  assert.equal(s.bestCombo,3)
+  assert.equal(s.score-before,200)
 })
 
-test('streak persists across loop transitions',()=>{
+test('the multiplier carries into the next loop',()=>{
   const s=newGame()
   clean(s)
   advance(s,RATE*3)
   forceSnap(s)
-  assert.equal(s.streak,2)
-  // Force loop completion
   s.count=s.quota
-  s.snaps=1
   s.time=9.999
   step(s)
   assert.equal(s.loop,2)
-  assert.equal(s.streak,2)  // streak persists
+  assert.equal(s.combo,2)
 })
 
 test('double shatter triggers callout, recoil and bonus score',()=>{
@@ -104,7 +84,7 @@ test('double shatter triggers callout, recoil and bonus score',()=>{
   assert.equal(s.teethShattered,2)
   assert.equal(s.callout,'DOUBLE SHATTER!')
   assert(s.recoil>0 || s.calloutTtl>0)  // recoil may have decayed by wave end
-  // Score includes shatter points (25*combo*mult per tooth) + 200*mult bonus
+  // Score includes shatter points (50*combo per tooth) + 100*combo bonus
   assert(s.score>scoreBefore)
 })
 
@@ -178,22 +158,22 @@ test('timeStolen and teethShattered accumulate across the run',()=>{
 
 test('medalFor returns correct ranks based on score and crystals',()=>{
   // Not won: no medal
-  assert.equal(medalFor({status:'play',score:50000,crystalsLost:0}),null)
-  assert.equal(medalFor({status:'lost',score:50000,crystalsLost:0}),null)
+  assert.equal(medalFor({status:'play',score:150000,crystalsLost:0}),null)
+  assert.equal(medalFor({status:'lost',score:150000,crystalsLost:0}),null)
   // Bronze: won with low score
-  assert.equal(medalFor({status:'won',score:10000,crystalsLost:0}).name,'BRONZE')
-  assert.equal(medalFor({status:'won',score:10000,crystalsLost:0}).rank,1)
-  // Silver: 18000+
-  assert.equal(medalFor({status:'won',score:18000,crystalsLost:2}).name,'SILVER')
-  assert.equal(medalFor({status:'won',score:18000,crystalsLost:2}).rank,2)
-  // Gold: 24000+
-  assert.equal(medalFor({status:'won',score:24000,crystalsLost:1}).name,'GOLD')
-  assert.equal(medalFor({status:'won',score:24000,crystalsLost:1}).rank,3)
-  // Tourbillon: 30000+ AND flawless (0 crystals lost)
-  assert.equal(medalFor({status:'won',score:30000,crystalsLost:0}).name,'TOURBILLON')
-  assert.equal(medalFor({status:'won',score:30000,crystalsLost:0}).rank,4)
-  // 30000+ but not flawless: only Gold
-  assert.equal(medalFor({status:'won',score:35000,crystalsLost:1}).name,'GOLD')
+  assert.equal(medalFor({status:'won',score:30000,crystalsLost:0}).name,'BRONZE')
+  assert.equal(medalFor({status:'won',score:30000,crystalsLost:0}).rank,1)
+  // Silver: 45000+
+  assert.equal(medalFor({status:'won',score:45000,crystalsLost:2}).name,'SILVER')
+  assert.equal(medalFor({status:'won',score:45000,crystalsLost:2}).rank,2)
+  // Gold: 75000+
+  assert.equal(medalFor({status:'won',score:75000,crystalsLost:1}).name,'GOLD')
+  assert.equal(medalFor({status:'won',score:75000,crystalsLost:1}).rank,3)
+  // Tourbillon: 100000+ AND flawless (0 crystals lost)
+  assert.equal(medalFor({status:'won',score:100000,crystalsLost:0}).name,'TOURBILLON')
+  assert.equal(medalFor({status:'won',score:100000,crystalsLost:0}).rank,4)
+  // 100000+ but not flawless: only Gold
+  assert.equal(medalFor({status:'won',score:135000,crystalsLost:1}).name,'GOLD')
 })
 
 test('medal rank persists in localStorage and never regresses',()=>{
@@ -202,13 +182,13 @@ test('medal rank persists in localStorage and never regresses',()=>{
   const record=read(mockStorage)
   assert.equal(record.medal,0)
   // Win with Gold medal
-  update(record,{loop:6,best:1.5,score:25000,status:'won',crystalsLost:1})
+  update(record,{loop:6,best:1.5,score:80000,status:'won',crystalsLost:1})
   assert.equal(record.medal,3)
   // Lower score win does not regress the medal
-  update(record,{loop:6,best:1.2,score:19000,status:'won',crystalsLost:0})
+  update(record,{loop:6,best:1.2,score:50000,status:'won',crystalsLost:0})
   assert.equal(record.medal,3)
   // Higher medal replaces
-  update(record,{loop:6,best:1.8,score:32000,status:'won',crystalsLost:0})
+  update(record,{loop:6,best:1.8,score:120000,status:'won',crystalsLost:0})
   assert.equal(record.medal,4)
   // Lost game does not award a medal
   update(record,{loop:3,best:1.0,score:5000,status:'lost',crystalsLost:2})
@@ -238,7 +218,7 @@ test('callout expires after its TTL',()=>{
   assert.equal(s.calloutTtl,0)
 })
 
-test('v2 solver still clears all six loops at 60Hz and 120Hz with streaks',async()=>{
+test('v2 solver still clears all six loops at 60Hz and 120Hz with a rising multiplier',async()=>{
   const {pilot}=await import('../src/demo.js')
   for(const hz of [60,120]) {
     const s=newGame()
@@ -248,7 +228,7 @@ test('v2 solver still clears all six loops at 60Hz and 120Hz with streaks',async
       for(let j=0;j<substeps;j++) step(s,j===0?input:[])
     }
     assert.equal(s.status,'won','loop '+s.loop+' '+s.reason)
-    assert(s.bestStreak>=2,'expected streak escalation, got '+s.bestStreak)
+    assert(s.bestCombo>=5,'expected the multiplier to climb, got '+s.bestCombo)
     assert(s.teethShattered>0)
     assert(s.timeStolen>0)
     assert(s.score>15000)

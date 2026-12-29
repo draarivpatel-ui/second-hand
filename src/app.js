@@ -163,10 +163,10 @@ function simulate() {
   if(!record.muted) sound?.step(game)
   for(const ev of game.events) {
     if(ev.ring!=null) fx.push({...ev,age:0,color:ev.type==='ruby'?'#ff3058':ev.type==='shield'?'#7befff':'#ffb446'})
-    if(['chime','loss','snap','ruby','shatter','lastsave','multishatter'].includes(ev.type) && !demo) update(record,game)
-    if(['chime','loss','gold','shield','lastsave','multishatter'].includes(ev.type)) {
+    if(['chime','loss','snap','ruby','shatter','exit','lastsave','multishatter'].includes(ev.type) && !demo) update(record,game)
+    if(['chime','loss','gold','gate','shield','lastsave','multishatter'].includes(ev.type)) {
       el('live').textContent=game.status==='lost'?game.reason:game.status==='won'?'Rescued':
-        ev.type==='gold'?'Release':ev.type==='shield'?'Crystal spent':
+        ev.type==='gold'?'Release':ev.type==='shield'?'Crystal spent':ev.type==='gate'?'Crown open':
         ev.type==='lastsave'?'Last second save':ev.type==='multishatter'?'Multi shatter':'Loop '+game.loop
     }
   }
@@ -174,7 +174,7 @@ function simulate() {
   canvas.dataset.loop=game.loop
   canvas.dataset.tick=game.ticks
   canvas.dataset.ring=game.ring
-  canvas.dataset.phase=game.status!=='play'?game.status:game.wave?'rewind':game.charge?'bend':game.press?'pressed':'orbit'
+  canvas.dataset.phase=game.status!=='play'?game.status:game.exit?'exit':game.wave?'rewind':game.charge?'bend':game.press?'pressed':'orbit'
   canvas.dataset.rubies=game.count
   canvas.dataset.rewind=game.best
 }

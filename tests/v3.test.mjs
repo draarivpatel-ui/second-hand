@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {newGame,step,RATE,GOLD,LATE,SWEEP,catchEligible,aligned,gold} from '../src/engine.js'
 
 // v3 regression tests for the truthful hold prompt, the standard-play triple
-// shatter and the single streak value shown during the rewind sweep.
+// shatter and the single multiplier shown during the rewind sweep.
 
 for (const hz of [60, 120]) {
   const substeps = RATE / hz
@@ -79,25 +79,23 @@ test('v3 standard Loop 6 allows a legal gold release to land a Triple Shatter', 
   assert.equal(s.callout, 'TRIPLE SHATTER!')
 })
 
-test('v3 the paid streak stays visible during the sweep and advances once after', () => {
+test('the badge never disagrees with what a sweep pays, before, during or after it', () => {
   const s = newGame()
   s.gems = []
   s.spikes = []
   while (s.time < 3) step(s)
-  // Land a gold release through the normal release path.
   s.press = {age:16, touched:true}
   s.charge = GOLD + 30
+  const before = s.score
   step(s, ['up'])
   assert(s.wave, 'expected a rewind wave')
-  // During the sweep the streak must still show the paid value (x1), so the
-  // dial badge, score line and callout never disagree.
-  assert.equal(s.streak, 1, 'streak advanced before the sweep finished')
-  while (s.wave && s.wave.age < SWEEP / 2 && s.status === 'play') step(s)
-  assert.equal(s.streak, 1, 'streak changed mid-sweep')
-  // Once the sweep finishes the streak advances exactly one step.
-  while (s.wave && s.status === 'play') step(s)
-  assert.equal(s.streak, 2)
-  assert.equal(s.bestStreak, 2)
+  const paid = (s.score-before)/100
+  assert.equal(s.combo, paid)
+  for (let i = 0; i < SWEEP * 4 && s.status === 'play'; i++) {
+    step(s)
+    assert.equal(s.combo, paid, 'multiplier changed after the payout')
+    assert(!/×/.test(s.message), 'the message must not carry a second multiplier')
+  }
 })
 
 test('v3 multi-shatter recoil is a perceptible kick that decays to zero', () => {

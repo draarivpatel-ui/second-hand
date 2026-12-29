@@ -2,11 +2,12 @@
 
 ## Play
 
-Catch rubies in the tracks of a pocket watch. Each loop ends when the brass hand finishes its ten-second turn. Collect the quota, then chase bonus points in the time you steal.
+Catch rubies in the tracks of a pocket watch. Each loop ends when the brass hand finishes its ten-second turn. Collect the quota, then choose: leave through the crown and cash the seconds you have left, or stay and steal more.
 
 - Tap or click anywhere on the dial to hop. Space, Enter, any arrow and Z work the same way.
-- Hold as the turquoise marble approaches the hand. The lit arc accepts a press up to a quarter second early. Release on gold for a rewind, a shockwave and a score multiplier.
-- Dodge black teeth. Each loop gives you one watch crystal to absorb a strike or overwind. A second mistake breaks the glass.
+- Hold as the turquoise marble approaches the hand. The lit arc accepts a press up to a quarter second early. Release on gold for a rewind and a shockwave. Each gold release also raises the one multiplier by one, up to ×10. It multiplies everything you earn and carries into the next loop.
+- From loop two, the crown opens once the loop is won. Roll through it on the outer track to leave at once and cash every second left, worth one ruby each. Pass on the inner track to stay for more rubies, rewinds and multiplier. Stolen time is contested by extra teeth from loop three, and time that simply runs out pays nothing.
+- Dodge black teeth. Each loop gives you one watch crystal to absorb a strike or overwind, and the multiplier falls back to ×1. A second mistake breaks the glass.
 - R starts a new run immediately. M toggles sound. Esc returns to the menu. The information button pauses play and shows personal bests.
 
 | Loop | Rubies | Extra challenge |
@@ -30,4 +31,4 @@ The browser archive includes only the root HTML, stylesheet, manifest, service w
 
 ## AI disclosure
 
-AI coding tools wrote most of the code and tests under Aariv's direction. All art and audio are generated procedurally in Canvas 2D and the Web Audio API. Zero external assets.
+AI coding tools wrote most of the code and tests under the author's direction. All art and audio are generated procedurally in Canvas 2D and the Web Audio API. Zero external assets.
