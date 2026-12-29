@@ -42,7 +42,7 @@ check(statSync('.nojekyll').isFile(),'missing .nojekyll')
 const license=readFileSync('LICENSE','utf8')
 check(license.startsWith('MIT License') && license.includes('Permission is hereby granted') && license.includes('THE SOFTWARE IS PROVIDED "AS IS"'),'MIT license')
 const sw=readFileSync('sw.js','utf8')
-check(sw.includes("'second-hand-v1'"),'wrong cache')
+check(sw.includes("'second-hand-v2'"),'wrong cache')
 for(const path of files.filter(p=>p.startsWith('src/')||['index.html','style.css','manifest.webmanifest'].includes(p))) {
   check(sw.includes("'./"+path+"'"),'missing offline file '+path)
 }

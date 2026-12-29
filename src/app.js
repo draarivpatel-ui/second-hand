@@ -157,10 +157,11 @@ function simulate() {
   if(!record.muted) sound?.step(game)
   for(const ev of game.events) {
     if(ev.ring!=null) fx.push({...ev,age:0,color:ev.type==='ruby'?'#ff3058':ev.type==='shield'?'#7befff':'#ffb446'})
-    if(['chime','loss','snap','ruby','shatter'].includes(ev.type) && !demo) update(record,game)
-    if(['chime','loss','gold','shield'].includes(ev.type)) {
+    if(['chime','loss','snap','ruby','shatter','lastsave','multishatter'].includes(ev.type) && !demo) update(record,game)
+    if(['chime','loss','gold','shield','lastsave','multishatter'].includes(ev.type)) {
       el('live').textContent=game.status==='lost'?game.reason:game.status==='won'?'Rescued':
-        ev.type==='gold'?'Release':ev.type==='shield'?'Crystal spent':'Loop '+game.loop
+        ev.type==='gold'?'Release':ev.type==='shield'?'Crystal spent':
+        ev.type==='lastsave'?'Last second save':ev.type==='multishatter'?'Multi shatter':'Loop '+game.loop
     }
   }
   // Small, read-only indicators for accessibility and browser smoke tests.

@@ -1,4 +1,4 @@
-import {radius,delta,visible,toothPos,gold,goal,aligned,remaining,LATE,GOLD,BREAK,SWEEP,BUFFER} from './engine.js'
+import {radius,delta,visible,toothPos,gold,goal,aligned,remaining,LATE,GOLD,BREAK,SWEEP,BUFFER,medalFor} from './engine.js'
 import {TAU,polar,place,linear,radial,metal,disc,path,arc,star,label,gear,title} from './art.js'
 
 const cream='#ffefcb',aqua='#85fff7',amber='#ffcd66',red='#ff6e76',sans='system-ui,sans-serif'
@@ -180,6 +180,19 @@ function shield(c,x,y,full) {
     else path(c,[0,-18,-5,-2,5,2,0,18],null,'#af9880',3)
   })
 }
+function streakBadge(c,streak,x,y,t) {
+  if (streak<2) return
+  place(c,x,y,()=>{
+    const pulse=1+.06*Math.sin(t*8)
+    c.scale(pulse,pulse)
+    for(const s of [-1,1]) {
+      path(c,[s*34,-10,s*50,0,s*34,10,s*38,0],'#ffdc91','#7a4a1a',1.5)
+    }
+    disc(c,0,0,32,metal(c,32),'#462516',3)
+    disc(c,0,0,25,'#1a0f08','#ffdc91',2)
+    label(c,'×'+streak,0,1,27,'#ffdc91',sans)
+  })
+}
 function hud(c,s,wide,demo) {
   const left=wide?-574:0,right=wide?574:0
   const top=wide?-112:-552,bottom=wide?0:475
@@ -226,6 +239,18 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     const tick=Math.floor(g.time)
     disc(c,...polar(tick,304),8,g.time>8?red:cream)
   }
+  // Heartbeat rim glow in the final 2 seconds of each loop
+  if(!menu && s.status==='play' && s.time>=8) {
+    const pulse=(Math.sin(t*12)+1)/2
+    const intensity=Math.min(1,(s.time-8)/2)
+    c.globalAlpha=.22+.38*pulse*intensity
+    disc(c,0,0,350,null,'#ff2244',10+6*pulse)
+    disc(c,0,0,342,null,'#ff446644',5)
+    c.globalAlpha=1
+  }
+  // Recoil: subtle decaying watch-case impulse on multi-shatter (disabled under reduced motion)
+  c.save()
+  if(!menu && !reduced && s.recoil>0) c.translate(s.recoil*.6,s.recoil*.8)
   const coach=!menu && !s.taught && !s.wave && s.hopped
   hand(c,g,t,coach,reduced)
   if(menu) {
@@ -242,6 +267,7 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     }
   }
   marble(c,g,t,reduced)
+  c.restore()
   if(menu) {
     title(c,wide)
     if(record.loop) label(c,'Best  '+record.score.toLocaleString('en-US')+'   ·   Loop '+record.loop,wide?582:0,wide?241:611,26,cream,sans)
@@ -276,6 +302,18 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     }
     c.restore()
   }
+  // Streak badge on the dial
+  if(s.status==='play' && s.streak>1) streakBadge(c,s.streak,0,118,t)
+  // Floating callout text (multi-shatter, last-second save)
+  if(s.calloutTtl>0 && s.callout) {
+    const p=1-s.calloutTtl/180
+    c.globalAlpha=Math.min(1,s.calloutTtl/30)
+    c.shadowColor='#000'
+    c.shadowBlur=8
+    label(c,s.callout,0,-70-p*50,40,'#ffdc91',sans,'bold',620)
+    c.shadowBlur=0
+    c.globalAlpha=1
+  }
   if(s.crack) fractures(c,s.crack/140)
   hud(c,s,wide,demo)
   if(s.status!=='play') {
@@ -294,10 +332,27 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
       c.globalAlpha=1
     }
     disc(c,0,0,253,'#051725f5','#ffd88a',4)
-    star(c,0,-159,33,win?amber:red)
-    label(c,win?'Rescued':s.reason,0,-74,62,win?amber:cream,'Georgia,serif','bold',421)
-    label(c,'Loop '+s.loop+'    ·    '+s.score+' pts',0,2,33,cream,sans)
-    label(c,'Best rewind  '+s.best.toFixed(2)+' s',0,57,28,aqua,sans)
-    label(c,demo?'Demo complete':'Tap to retry',0,146,38,amber,sans)
+    star(c,0,-182,30,win?amber:red)
+    label(c,win?'Rescued':s.reason,0,-118,52,win?amber:cream,'Georgia,serif','bold',421)
+    label(c,'Loop '+s.loop+'    ·    '+s.score.toLocaleString('en-US')+' pts',0,-62,28,cream,sans)
+    path(c,[-180,-38,180,-38],null,'#ffd88a55',1.5)
+    const stats=[['Loops',s.loop+' / 6','Time Stolen',s.timeStolen.toFixed(2)+' s'],
+      ['Teeth Shattered',String(s.teethShattered),'Best Streak','×'+s.bestStreak]]
+    stats.forEach((row,i)=>{
+      const y=-20+i*46
+      label(c,row[0],-95,y,16,amber,sans,'bold',170)
+      label(c,row[1],-95,y+20,21,cream,sans,'bold',170)
+      label(c,row[2],95,y,16,amber,sans,'bold',170)
+      label(c,row[3],95,y+20,21,cream,sans,'bold',170)
+    })
+    if(win) {
+      const medal=medalFor(s)
+      if(medal) {
+        disc(c,0,92,24,metal(c,24),medal.color,2.5)
+        star(c,0,92,13,medal.color)
+        label(c,medal.name,0,132,28,medal.color,'Georgia,serif','bold',400)
+      }
+    }
+    label(c,demo?'Demo complete':'Tap to retry',0,win?184:168,32,amber,sans)
   }
 }

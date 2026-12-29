@@ -60,7 +60,8 @@ export function layout(loop, day = '') {
 }
 
 export function newGame(day = '') {
-  const s = {day,score:0,loop:1,best:0,events:[],taught:false,hopped:false,status:'play'}
+  const s = {day,score:0,loop:1,best:0,events:[],taught:false,hopped:false,status:'play',
+    streak:1,bestStreak:1,teethShattered:0,timeStolen:0,crystalsLost:0,lastSave:false}
   resetDial(s)
   return s
 }
@@ -68,8 +69,17 @@ export function newGame(day = '') {
 function resetDial(s) {
   Object.assign(s,layout(s.loop,s.day),{
     time:0,world:0,pos:4.5,ring:0,hop:0,ticks:0,count:0,shield:true,combo:1,
-    charge:0,press:null,wave:null,crack:0,snaps:0,rescued:false,message:'',ttl:0
+    charge:0,press:null,wave:null,crack:0,snaps:0,rescued:false,message:'',ttl:0,
+    recoil:0,callout:'',calloutTtl:0
   })
+}
+
+export function medalFor(s) {
+  if (s.status!=='won') return null
+  if (s.crystalsLost===0 && s.score>=30000) return {name:'TOURBILLON',color:'#ffdc91',rank:4}
+  if (s.score>=24000) return {name:'GOLD',color:'#ffcd66',rank:3}
+  if (s.score>=18000) return {name:'SILVER',color:'#c8c8d8',rank:2}
+  return {name:'BRONZE',color:'#cd7f32',rank:1}
 }
 
 export const visible = (s,o) => !o.gone && s.world >= o.start
@@ -87,13 +97,16 @@ function fail(s,reason) {
   s.status='lost'
   s.reason=reason
   cancel(s)
+  s.streak=1
   emit(s,'loss')
 }
 function accident(s,reason) {
   cancel(s)
   s.combo=1
+  s.streak=1
   if (!s.shield) return fail(s,reason)
   s.shield=false
+  s.crystalsLost++
   s.crack=120
   note(s,'Crystal spent')
   emit(s,'shield',{pos:s.pos,ring:s.ring})
@@ -118,15 +131,27 @@ function release(s,edge) {
   if (s.charge > LATE) return accident(s,'Overwound')
   if (gold(s)) {
     const gain=Math.min(s.time,1.2+.8*(s.charge-GOLD)/(LATE-GOLD))
-    s.wave={age:0,from:s.time,gain}
+    const mult=s.streak
+    s.wave={age:0,from:s.time,gain,mult,shattered:0}
     s.best=Math.max(s.best,gain)
     if (!s.taught) s.catchFade=32
     s.taught=true
     s.snaps++
     s.combo=Math.min(5,s.combo+1)
-    s.score+=50*s.combo
-    note(s,'+'+gain.toFixed(2)+' s   ×'+s.combo)
-    emit(s,'snap',{gain})
+    s.timeStolen+=gain
+    s.score+=50*s.combo*mult
+    s.streak=Math.min(4,s.streak+1)
+    s.bestStreak=Math.max(s.bestStreak,s.streak)
+    if (s.time>=8 && s.time-gain<8) {
+      s.lastSave=true
+      s.score+=500
+      s.callout='LAST SECOND SAVE!'
+      s.calloutTtl=180
+      emit(s,'lastsave')
+    } else {
+      note(s,'+'+gain.toFixed(2)+' s   ×'+s.combo+(mult>1?'  ×'+mult+' STREAK':''))
+    }
+    emit(s,'snap',{gain,streak:mult})
   } else if (s.charge) {
     note(s,'Wait for gold',90)
     emit(s,'weak')
@@ -157,8 +182,29 @@ function advanceWave(s) {
   for (const o of s.spikes) {
     if (visible(s,o) && progress*338>=radius[o.ring]) {
       o.gone=true
-      s.score+=25*s.combo
+      w.shattered++
+      s.teethShattered++
+      s.score+=25*s.combo*w.mult
       emit(s,'shatter',{pos:toothPos(s,o),ring:o.ring})
+      if (w.shattered===2) {
+        s.callout='DOUBLE SHATTER!'
+        s.calloutTtl=150
+        s.recoil=3
+        s.score+=200*w.mult
+        emit(s,'multishatter',{count:2})
+      } else if (w.shattered===3) {
+        s.callout='TRIPLE SHATTER!'
+        s.calloutTtl=150
+        s.recoil=4.5
+        s.score+=400*w.mult
+        emit(s,'multishatter',{count:3})
+      } else if (w.shattered===4) {
+        s.callout='+1.4s REWIND'
+        s.calloutTtl=150
+        s.recoil=5
+        s.score+=800*w.mult
+        emit(s,'multishatter',{count:4})
+      }
     }
   }
   if (w.age===SWEEP) s.wave=null
@@ -207,6 +253,8 @@ export function step(s,edges=[]) {
   if (s.hop) s.hop--
   if (s.crack) s.crack--
   if (s.ttl) s.ttl--
+  if (s.recoil) s.recoil=Math.max(0,s.recoil-.35)
+  if (s.calloutTtl) { s.calloutTtl--; if (!s.calloutTtl) s.callout='' }
   if (!edges.length) gesture(s)
   else for (const edge of edges) {
     gesture(s,edge)
@@ -215,11 +263,17 @@ export function step(s,edges=[]) {
   if (s.status!=='play') return
   if (s.wave) return advanceWave(s)
   const dt=(s.charge ? .54-.34*Math.min(1,s.charge/LATE) : 1)/RATE
-  const prev=Math.floor(s.time)
+  const prevTime=s.time
   s.time+=dt
   s.world+=dt
   s.pos=wrap(4.5+s.world*s.speed)
-  if (Math.floor(s.time)!==prev && s.time<9.999999) emit(s,'tick')
+  if (s.time<9.999999) {
+    if (s.time>=8) {
+      if (Math.floor(s.time*2)!==Math.floor(prevTime*2)) emit(s,'tick')
+    } else {
+      if (Math.floor(s.time)!==Math.floor(prevTime)) emit(s,'tick')
+    }
+  }
   collect(s)
   if (s.time>=10-1e-8 && s.status==='play') finish(s)
 }

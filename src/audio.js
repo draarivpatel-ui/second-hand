@@ -46,14 +46,20 @@ export function instrument(c) {
       hit(f*r,f*r*.998,vol/(i+1),length/(1+i*.35))
     }
   }
-  function play(type,s) {
+  function play(type,s,e) {
     switch(type) {
       case 'tick': {
         const k=gold(s)?.13:1
         const f=Math.floor(s.time)%2?2010:1450
-        hit(5700,2300,.23*k,.044,'noise',.001)
-        hit(f,f*.86,.09*k,.047,'triangle',.001)
-        if (s.time>=8) bell(615,.075*k,.34)
+        if (s.time>=8) {
+          hit(5700,2300,.26*k,.033,'noise',.001)
+          hit(f*1.15,f*.86,.11*k,.037,'triangle',.001)
+          hit(5700,2300,.16*k,.03,'noise',.001,.024)
+          bell(615,.075*k,.34)
+        } else {
+          hit(5700,2300,.23*k,.044,'noise',.001)
+          hit(f,f*.86,.09*k,.047,'triangle',.001)
+        }
         break
       }
       case 'hop': hit(s.ring?370:720,s.ring?880:360,.15,.11,'triangle'); break
@@ -62,15 +68,34 @@ export function instrument(c) {
       case 'gold': bell(880,.15,.42); break
       case 'warn': hit(170,60,.18,.28,'triangle'); break
       case 'weak': hit(460,164,.13,.15); break
-      case 'snap':
+      case 'snap': {
         hit(6400,1100,.54,.12,'noise',.001)
         hit(118,42,.28,.38)
         hit(360,5500,.48,.46,'noise',.31)
         hit(920,140,.11,.42,'triangle',.09)
+        const streak=e?.streak||1
+        if (streak>=2) {
+          const base=660*Math.pow(2,(streak-2)*2/12)
+          bell(base,.13,.5)
+          bell(base*1.5,.07,.38)
+        }
         break
+      }
       case 'shatter':
         hit(3900,1200,.38,.14,'noise')
         hit(1810,475,.09,.11,'triangle')
+        break
+      case 'multishatter': {
+        const count=e?.count||2
+        for(let i=0;i<count;i++) hit(3900+i*440,1200+i*220,.3,.12,'noise',.001,i*.028)
+        bell(880+count*110,.1,.42)
+        break
+      }
+      case 'lastsave':
+        hit(5200,1200,.3,.18,'noise',.001)
+        bell(1046.5,.2,.7)
+        bell(1318.5,.15,.6)
+        bell(1568,.12,.55)
         break
       case 'shield':
       case 'loss':
@@ -102,7 +127,7 @@ export function instrument(c) {
   return {
     step(s) {
       bend(s.charge)
-      for (const e of s.events) play(e.type,s)
+      for (const e of s.events) play(e.type,s,e)
     },
     quiet(value) {
       bus.gain.value=value?0:1
