@@ -31,7 +31,7 @@ const charts = [
   [7, 3.5, [.65,1.4,-2.05,3.36,-4.05,4.78,5.65,-6.5,7.46,-8.32,9.13],
     [[1.8,1,-1],[3.08,0,1],[3.84,1,-1.1],[4.49,0,1.42],[5.28,0,-1],[6.67,1,1],[7.66,0,-1.3],[8.91,0,.8]]],
   [8, 3.65, [-.63,1.3,-1.94,3.21,4.04,-4.74,5.42,-6.48,7.16,-7.92,8.76,-9.46,10.76],
-    [[1.19,0,1.1],[1.96,1,-1],[3.04,0,.86],[4.18,0,-1],[5.16,0,1.18],[6.38,1,-1.4],[7.24,0,1.28],[8.08,1,-1.25],[9.33,1,.94],[10.7,0,-1.24]]]
+    [[1.19,0,1.1],[1.96,1,-1],[3.04,0,.86],[4.18,0,-1],[5.16,0,1.18],[6.38,1,-1.4],[7.24,0,1.28],[7.88,1,-1.25],[9.33,1,.94],[10.7,0,-1.24]]]
 ]
 
 export function layout(loop, day = '') {
@@ -85,6 +85,16 @@ export function medalFor(s) {
 export const visible = (s,o) => !o.gone && s.world >= o.start
 export const toothPos = (s,o) => wrap(o.center + (s.world-o.at)*o.v)
 export const aligned = s => Math.abs(delta(s.pos,s.time)) <= RANGE + 1e-8
+// True when a press started on this exact tick is guaranteed to catch: either the
+// marble is aligned now, or it aligns inside the press buffer while approaching
+// from behind. Both the lit catch arc and the hold prompt drink from this one
+// predicate so a visible prompt never ends in "Armed" then "Missed".
+export const catchEligible = s => {
+  if (s.wave || s.charge) return false
+  const gap = delta(s.pos,s.time)
+  if (Math.abs(gap) <= RANGE + 1e-8) return true
+  return gap < 0 && gap >= -RANGE - (s.speed - 1) * (BUFFER - 2) / RATE
+}
 export const gold = s => s.charge >= GOLD && s.charge <= LATE
 export const remaining = s => Math.max(0,10-s.time)
 export const goal = s => s.count >= s.quota && (s.loop!==2 || s.snaps>0) && (s.loop!==6 || s.rescued)
@@ -140,8 +150,8 @@ function release(s,edge) {
     s.combo=Math.min(5,s.combo+1)
     s.timeStolen+=gain
     s.score+=50*s.combo*mult
-    s.streak=Math.min(4,s.streak+1)
-    s.bestStreak=Math.max(s.bestStreak,s.streak)
+    // The streak advances only when the sweep finishes (see advanceWave), so the
+    // dial badge, score line and callout all show the paid streak during the rewind.
     if (s.time>=8 && s.time-gain<8) {
       s.lastSave=true
       s.score+=500
@@ -189,25 +199,29 @@ function advanceWave(s) {
       if (w.shattered===2) {
         s.callout='DOUBLE SHATTER!'
         s.calloutTtl=150
-        s.recoil=3
+        s.recoil=4
         s.score+=200*w.mult
         emit(s,'multishatter',{count:2})
       } else if (w.shattered===3) {
         s.callout='TRIPLE SHATTER!'
         s.calloutTtl=150
-        s.recoil=4.5
+        s.recoil=5.5
         s.score+=400*w.mult
         emit(s,'multishatter',{count:3})
       } else if (w.shattered===4) {
         s.callout='+1.4s REWIND'
         s.calloutTtl=150
-        s.recoil=5
+        s.recoil=6.5
         s.score+=800*w.mult
         emit(s,'multishatter',{count:4})
       }
     }
   }
-  if (w.age===SWEEP) s.wave=null
+  if (w.age===SWEEP) {
+    s.wave=null
+    s.streak=Math.min(4,s.streak+1)
+    s.bestStreak=Math.max(s.bestStreak,s.streak)
+  }
 }
 
 function collect(s) {

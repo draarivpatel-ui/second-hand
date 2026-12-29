@@ -1,4 +1,4 @@
-import {radius,delta,visible,toothPos,gold,goal,aligned,remaining,LATE,GOLD,BREAK,SWEEP,BUFFER,medalFor} from './engine.js'
+import {radius,delta,visible,toothPos,gold,goal,aligned,catchEligible,remaining,LATE,GOLD,BREAK,SWEEP,BUFFER,medalFor} from './engine.js'
 import {TAU,polar,place,linear,radial,metal,disc,path,arc,star,label,gear,title} from './art.js'
 
 const cream='#ffefcb',aqua='#85fff7',amber='#ffcd66',red='#ff6e76',sans='system-ui,sans-serif'
@@ -121,7 +121,6 @@ function hand(c,s,t,coach,reduced) {
   const q=s.charge, ready=gold(s), late=q>LATE
   const color=late?red:ready?'#ffcf20':q?aqua:'#c55c1d'
   const gap=delta(s.pos,s.time)
-  const near=gap>-.49-(s.speed-1)*.25 && gap<.49
   const armed=s.press && s.press.age<=BUFFER
   if(s.wave) {
     const w=s.wave, p=w.age/SWEEP
@@ -139,7 +138,7 @@ function hand(c,s,t,coach,reduced) {
     disc(c,0,0,p*338,null,'#ffb436',12)
     disc(c,0,0,p*338,null,'#fffcd0',5)
     disc(c,0,0,p*310,null,'#fff0ad',2)
-  } else if(!q && (near || armed)) {
+  } else if(!q && (catchEligible(s) || armed)) {
     for(const r of radius) {
       arc(c,r,s.time-.49,s.time+.49,armed?'#59f5eacf':'#88fff975',32)
       arc(c,r,s.time-.49,s.time+.49,cream,3)
@@ -211,12 +210,12 @@ function hud(c,s,wide,demo) {
   let text='',col=cream
   if(s.wave) text=s.message
   else if(s.charge>LATE) { text=s.shield?'Crystal at risk':'Overwind!'; col=red }
-  else if(gold(s)) { text='Release!'; col=amber }
+  else if(gold(s)) { text='Release on gold'; col=amber }
   else if(s.charge) {text='Bend…'; col=aqua}
   else if(s.press) text=s.press.age<=BUFFER?'Armed':'Missed'
   else if(s.ttl) text=s.message
   else if(!s.hopped) text='Tap to hop'
-  else if(!s.taught && delta(s.pos,s.time)>-1.55 && delta(s.pos,s.time)<.52) text='Hold to catch'
+  else if(!s.taught && catchEligible(s)) text='Hold to rewind'
   else if(s.loop===2 && !s.snaps) text='Rewind once'
   else if(s.loop===3 && s.shield && s.world<3) text='Crystal saves once'
   else if(s.loop===6 && !s.rescued) text=s.snaps?'Find the star ruby':'Rewind to rescue'
@@ -248,9 +247,8 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     disc(c,0,0,342,null,'#ff446644',5)
     c.globalAlpha=1
   }
-  // Recoil: subtle decaying watch-case impulse on multi-shatter (disabled under reduced motion)
+  // Case recoil is applied to the whole watch (base plate and dial) in app.js paint().
   c.save()
-  if(!menu && !reduced && s.recoil>0) c.translate(s.recoil*.6,s.recoil*.8)
   const coach=!menu && !s.taught && !s.wave && s.hopped
   hand(c,g,t,coach,reduced)
   if(menu) {
@@ -334,25 +332,25 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     disc(c,0,0,253,'#051725f5','#ffd88a',4)
     star(c,0,-182,30,win?amber:red)
     label(c,win?'Rescued':s.reason,0,-118,52,win?amber:cream,'Georgia,serif','bold',421)
-    label(c,'Loop '+s.loop+'    ·    '+s.score.toLocaleString('en-US')+' pts',0,-62,28,cream,sans)
-    path(c,[-180,-38,180,-38],null,'#ffd88a55',1.5)
+    label(c,'Loop '+s.loop+'    ·    '+s.score.toLocaleString('en-US')+' pts',0,-64,28,cream,sans)
+    path(c,[-180,-42,180,-42],null,'#ffd88a55',1.5)
     const stats=[['Loops',s.loop+' / 6','Time Stolen',s.timeStolen.toFixed(2)+' s'],
       ['Teeth Shattered',String(s.teethShattered),'Best Streak','×'+s.bestStreak]]
     stats.forEach((row,i)=>{
-      const y=-20+i*46
-      label(c,row[0],-95,y,16,amber,sans,'bold',170)
-      label(c,row[1],-95,y+20,21,cream,sans,'bold',170)
-      label(c,row[2],95,y,16,amber,sans,'bold',170)
-      label(c,row[3],95,y+20,21,cream,sans,'bold',170)
+      const y=-20+i*62
+      label(c,row[0],-118,y,16,amber,sans,'bold',200)
+      label(c,row[1],-118,y+24,21,cream,sans,'bold',200)
+      label(c,row[2],118,y,16,amber,sans,'bold',200)
+      label(c,row[3],118,y+24,21,cream,sans,'bold',200)
     })
     if(win) {
       const medal=medalFor(s)
       if(medal) {
-        disc(c,0,92,24,metal(c,24),medal.color,2.5)
-        star(c,0,92,13,medal.color)
-        label(c,medal.name,0,132,28,medal.color,'Georgia,serif','bold',400)
+        disc(c,0,112,24,metal(c,24),medal.color,2.5)
+        star(c,0,112,13,medal.color)
+        label(c,medal.name,0,154,28,medal.color,'Georgia,serif','bold',400)
       }
     }
-    label(c,demo?'Demo complete':'Tap to retry',0,win?184:168,32,amber,sans)
+    label(c,demo?'Demo complete':'Tap to retry',0,win?196:178,32,amber,sans)
   }
 }

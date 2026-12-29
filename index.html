@@ -23,7 +23,10 @@
 <button id="daily" aria-label="Daily 10-Second Challenge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5H20V21H4ZM8 3V7M16 3V7M4 10H20M8 14H10M14 14H16M8 17H10"/></svg>Daily</button>
 <button id="demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Watch Demo</button>
 </div>
-<button id="exit" hidden>Exit demo</button>
+<button id="exit" class="round" hidden aria-label="Exit demo">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M14 4H6V20H14M10 12H21M17 8L21 12L17 16"/>
+</svg></button>
 <div id="live" aria-live="polite"></div>
 <dialog aria-labelledby="guide">
 <h1 id="guide">Second Hand</h1>
@@ -32,7 +35,7 @@
 <p><b>Hold</b> as the marble meets the hand. <b>Release on gold</b> to win back time, break teeth and multiply points. One crystal per loop absorbs a hit or a late release.</p>
 <p>Touch, click, Space, Enter, any arrow or Z. R retries, M toggles sound, Esc opens the menu.</p>
 <p id="records"></p>
-<small>Built solo with AI coding assistance from GPT 6.3 Astra and Mistral 5 Flash under human direction. All art and audio are generated procedurally in Canvas 2D and Web Audio API. Zero external assets.</small>
+<small>AI coding tools wrote most of the code and tests under Aariv's direction. All art and audio are generated procedurally in Canvas 2D and the Web Audio API. Zero external assets.</small>
 </div>
 <footer><button id="back">Back</button><button id="home">Main menu</button></footer>
 </dialog>

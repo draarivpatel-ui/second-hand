@@ -30,4 +30,4 @@ The browser archive includes only the root HTML, stylesheet, manifest, service w
 
 ## AI disclosure
 
-Built solo with AI coding assistance from GPT 6.3 Astra and Mistral 5 Flash under human direction. All art and audio are generated procedurally in Canvas 2D and the Web Audio API. Zero external assets.
+AI coding tools wrote most of the code and tests under Aariv's direction. All art and audio are generated procedurally in Canvas 2D and the Web Audio API. Zero external assets.

@@ -15,8 +15,12 @@ let base,unit,wide,previous=performance.now(),debt=0,t=0
 
 function paint() {
   c.setTransform(1,0,0,1,0,0)
-  c.drawImage(base,0,0)
-  c.setTransform(unit,0,0,unit,canvas.width/2,canvas.height/2)
+  // Decaying case recoil kicks the whole watch (base plate and dial together).
+  const recoil=menu.hidden && !motion.matches && game.status==='play' ? game.recoil : 0
+  const ox=recoil*.6*unit, oy=recoil*.8*unit
+  if(ox||oy) { c.fillStyle='#030e18'; c.fillRect(0,0,canvas.width,canvas.height) }
+  c.drawImage(base,ox,oy)
+  c.setTransform(unit,0,0,unit,canvas.width/2+ox,canvas.height/2+oy)
   draw(c,game,!menu.hidden,wide,t,motion.matches,demo,record,fx)
 }
 function resize() {
@@ -69,6 +73,7 @@ function start(day='',auto=false) {
   menu.hidden=true
   demo=auto
   el('exit').hidden=!demo
+  el('info').hidden=demo
   canvas.focus()
   unlock()
   sound?.quiet(record.muted)
@@ -82,6 +87,7 @@ function home() {
   menu.hidden=false
   demo=false
   el('exit').hidden=true
+  el('info').hidden=false
   canvas.focus()
   paint()
 }
