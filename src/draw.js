@@ -1,4 +1,4 @@
-import {radius,delta,visible,toothPos,gold,goal,catchEligible,remaining,crownPays,crownOpen,crownLesson,UNLOCK,CASH,LATE,GOLD,BREAK,SWEEP,BUFFER,HOLD,medalFor} from './engine.js'
+import {radius,delta,visible,toothPos,gold,goal,catchEligible,remaining,crownPays,crownOpen,crownLesson,UNLOCK,CASH,LATE,GOLD,BREAK,SWEEP,BUFFER,HOLD,HOP,RATE,medalFor} from './engine.js'
 import {TAU,polar,place,linear,radial,metal,disc,path,arc,star,label,gear,title} from './art.js'
 
 const cream='#ffefcb',aqua='#85fff7',amber='#ffcd66',red='#ff6e76',sans='system-ui,sans-serif'
@@ -124,14 +124,22 @@ function plaque(c,s) {
   c.restore()
 }
 function marble(c,s,t,reduced) {
-  const p=1-s.hop/14
+  const p=1-s.hop/HOP
   const out=s.exit?Math.min(1,s.exit.age/(CASH*.5)):0
-  const r=radius[s.ring]+(radius[1-s.ring]-radius[s.ring])*(1-p)+(reduced?0:out*out*150)
+  const span=radius[1-s.ring]-radius[s.ring]
+  const r=radius[s.ring]+span*(1-p)+(reduced?0:out*out*150)
   if(out>=1) return
   if(!reduced && !out) {
+    // Leave the wake on the departure track as the marble jumps across.
+    if(s.hop) {
+      c.globalAlpha=1-p
+      disc(c,...polar(s.pos-p*s.speed*HOP/RATE,radius[1-s.ring]),22+24*p,null,aqua,5)
+    }
     for(let i=20;i>0;i--) {
+      const lag=.052*i
+      const trail=(1-p)*(1+p*Math.min(1,lag*RATE/(s.speed*HOP)))
       c.globalAlpha=(1-i/21)*.65
-      disc(c,...polar(s.pos-i*.052,r),18-i*.8,'#1beaea')
+      disc(c,...polar(s.pos-lag,radius[s.ring]+span*trail),18-i*.8,'#1beaea')
     }
     c.globalAlpha=1
   }
@@ -260,35 +268,82 @@ function multiplier(c,s,reduced) {
   },fall*.5,1+.45*pop)
   c.restore()
 }
-function hud(c,s,wide,demo) {
+// Each engraved division holds one second. Spending or stealing time moves
+// the same ten lights. Use dial time so the rim beats with the escapement.
+function countdown(c,s,reduced) {
+  const urgent=s.time>=8 && !s.exit && !s.wave
+  const color=s.exit?amber:urgent?red:aqua
+  const pulse=reduced?0:(1-(s.time*2)%1)**3
+  if(urgent) {
+    c.globalAlpha=.36+.38*pulse
+    disc(c,0,0,350,null,'#ff2244',9+9*pulse)
+    disc(c,0,0,342,null,'#ff7056',4)
+    c.globalAlpha=1
+  }
+  for(let i=0;i<10;i++) {
+    const start=i+.028,end=i+.972
+    arc(c,289,start,end,'#271e16',8)
+    if(s.time>=i+1) continue
+    if(s.time<end) arc(c,289,Math.max(s.time,start),end,color,6)
+    const [x,y]=polar(i+1,304)
+    disc(c,x,y,9,'#061926','#d5a055',2)
+    disc(c,x,y,6.5,color)
+    disc(c,x-2,y-2,2.5,'#fff')
+  }
+}
+
+function prompt(c,text,x,y,wide,col,lit) {
+  if(!text) return
+  const w=wide?195:268
+  place(c,x,y,()=>{
+    const plate=[-w+22,-43,w-22,-43,w,-21,w,21,w-22,43,-w+22,43,-w,21,-w,-21]
+    path(c,plate,lit?col:linear(c,0,-43,0,43,'#154151','#08202c','#04141e'),metal(c,w),5)
+    for(const sign of [-1,1]) {
+      const a=sign*(w-24)
+      star(c,a,0,10,lit?'#47331c':col)
+    }
+    label(c,text,0,1,wide?34:41,lit?'#071b25':col,sans,'bold',w*2-84)
+  })
+}
+
+function hud(c,s,wide,demo,record) {
   const left=wide?-574:0,right=wide?574:0
-  const top=wide?-112:-552,bottom=wide?0:475
+  const top=wide?-112:-552,actionY=wide?-30:437
   const over=s.status!=='play'
   const mode=demo?'DEMO':s.day?'DAILY':'LOOP'
   label(c,mode+'  '+s.loop+' / 6',left,top,31,amber,sans)
-  label(c,remaining(s).toFixed(2),left,top+81,90,s.exit||s.status==='won'?'#ffe48f':s.time>8?red:cream,'Georgia,serif','bold',330)
-  label(c,'SECONDS',left,top+145,22,amber,sans)
-  const quotaY=wide?bottom-139:bottom-58
-  const scoreY=wide?bottom-71:bottom+9
-  ruby(c,right-87,quotaY,.8)
-  label(c,s.count+' / '+s.quota,right+8,quotaY,38,goal(s)?aqua:cream,sans)
-  shield(c,right+98,quotaY,s.shield)
-  label(c,s.score.toLocaleString('en-US'),wide?left:right,wide?top+211:scoreY,34,cream,sans)
-  if(over) return
-  let text='',col=cream
+  if(over) {
+    label(c,s.score.toLocaleString('en-US'),left,top+78,78,cream,sans,'bold',wide?350:450)
+    label(c,'POINTS',left,top+143,25,amber,sans)
+    prompt(c,demo?'Tap for menu':'Tap to retry',right,actionY,wide,amber,true)
+    if(!demo) label(c,'Best  '+record.score.toLocaleString('en-US'),right,actionY+95,34,cream,sans)
+    return
+  }
+  // Fixed digit centres prevent the hundredths from shifting the seconds.
+  const time=remaining(s).toFixed(2).padStart(5,'0')
+  const color=s.exit?amber:s.wave?aqua:s.time>=8?red:cream
+  for(const [i,x] of [-96,-38,0,38,96].entries()) label(c,time[i],left+x,top+78,88,color,sans)
+  label(c,'SECONDS',left,top+145,24,amber,sans)
+  const quotaY=wide?-145:544,quotaX=wide?right:-128
+  ruby(c,quotaX-94,quotaY,.85)
+  label(c,s.count+' / '+s.quota,quotaX,quotaY,39,goal(s)?aqua:cream,sans,'bold',127)
+  shield(c,quotaX+92,quotaY,s.shield)
+  label(c,s.score.toLocaleString('en-US')+' pts',wide?left:134,wide?top+224:quotaY,36,cream,sans,'bold',wide?330:230)
+  if(!wide) path(c,[7,520,7,568],null,'#ddb77899',2)
+  let text='',col=cream,lit=false
   if(s.exit) text=''
-  else if(s.wave) text=s.message
+  else if(s.wave) { text='+'+s.wave.gain.toFixed(2)+' s'; col=aqua }
   else if(s.charge>LATE) { text=s.shield?'Crystal at risk':'Overwind!'; col=red }
-  else if(gold(s)) { text='Release on gold'; col=amber }
-  else if(s.charge) {text='Bend…'; col=aqua}
+  else if(gold(s)) { text='Release!'; col=amber; lit=true }
+  else if(s.charge) { text='Hold until gold'; col=aqua }
   else if(s.press && catchEligible(s)) text='Armed'
   else if(s.press && s.press.age>=HOLD && !s.press.carried) text='Missed'
   else if(crownLesson(s) && crownOpen(s)) {
-    text=s.ring?'Outer track: leave':'Inner track: stay'
+    text=s.ring?'Outer cashes out':'Inner stays'
     col=s.ring?amber:aqua
   } else if(s.ttl) text=s.message
   else if(!s.hopped) text='Tap to hop'
-  else if(!s.taught && catchEligible(s)) text='Hold to rewind'
+  else if(!s.taught && catchEligible(s)) { text='Hold to rewind'; col=aqua; lit=true }
   else if(s.loop===2 && !s.snaps) text='Rewind once'
   else if(s.loop===3 && s.shield && s.world<3) text='Crystal saves once'
   else if(s.loop===6 && !s.rescued) text=s.snaps?'Find the star ruby':'Rewind to rescue'
@@ -296,30 +351,22 @@ function hud(c,s,wide,demo) {
   else if(s.loop===5) text='Chase the ×2'
   else if(s.loop===4) text='Dodge the teeth'
   else text='Collect rubies'
-  label(c,text,right,wide?bottom-32:bottom+87,wide?34:39,col,sans,'bold',wide?394:555)
-  if(s.day) label(c,s.day,right,wide?bottom+40:bottom+138,25,amber,sans)
+  prompt(c,text,right,actionY,wide,col,lit)
+  if(s.day) label(c,s.day,right,wide?62:600,25,amber,sans)
 }
 
 export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
   if(reduced) t=0
   const g=menu?{time:1.44+.12*Math.sin(t*.7),ring:1,pos:6.34+.13*Math.sin(t*.8),hop:0,charge:0,speed:3}:s
   for(const [x,y,r,n,v] of [[-48,-23,47,18,.27],[22,-52,33,13,-.4],[37,31,53,20,.25],[-32,54,24,10,-.52]]) {
-    gear(c,x,y,r,n,t*v,'#be9c5450','#092131')
-  }
-  if(!menu) {
-    arc(c,289,g.time,10,s.exit?amber:g.time>8?red:aqua,5)
-    const tick=Math.floor(g.time)
-    disc(c,...polar(tick,304),8,g.time>8?red:cream)
-  }
-  // Heartbeat rim glow in the final 2 seconds of each loop
-  if(!menu && s.status==='play' && s.time>=8 && !s.exit) {
-    const pulse=(Math.sin(t*12)+1)/2
-    const intensity=Math.min(1,(s.time-8)/2)
-    c.globalAlpha=.22+.38*pulse*intensity
-    disc(c,0,0,350,null,'#ff2244',10+6*pulse)
-    disc(c,0,0,342,null,'#ff446644',5)
+    const brass=linear(c,x-r,y-r,x+r,y+r,'#704321','#f2cc80','#955829','#f3cd7f','#533119')
+    c.globalAlpha=.68
+    gear(c,x,y,r,n,t*v,brass,'#061823')
     c.globalAlpha=1
+    disc(c,x,y,r*.12,'#0c2029','#e3b66a',1.5)
+    disc(c,x-1,y-1,r*.055,'#fce5a7')
   }
+  if(!menu && s.status==='play') countdown(c,s,reduced)
   // Case recoil is applied to the whole watch (base plate and dial) in app.js paint().
   c.save()
   const coach=!menu && !s.taught && !s.wave && s.hopped
@@ -387,7 +434,7 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     c.globalAlpha=1
   }
   if(s.status==='play' && s.crack) fractures(c,s.crack/140)
-  hud(c,s,wide,demo)
+  hud(c,s,wide,demo,record)
   if(s.status!=='play') {
     const win=s.status==='won'
     if(!win) {
@@ -405,25 +452,23 @@ export function draw(c,s,menu,wide,t,reduced,demo,record,effects) {
     // The card fills the whole dial, so nothing on the tracks can stick out.
     disc(c,0,0,288,'#051725f7','#ffd88a',4)
     if(!win) fractures(c,.2)
-    star(c,0,-216,30,win?amber:red)
+    star(c,0,-214,28,win?amber:red)
     label(c,win?'Rescued':s.reason,0,-148,58,win?amber:cream,'Georgia,serif','bold',440)
-    label(c,s.score.toLocaleString('en-US')+' pts',0,-86,38,cream,sans)
-    path(c,[-200,-54,200,-54],null,'#ffd88a55',1.5)
-    const stats=[['Loops',s.loop+' / 6','Time stolen',s.timeStolen.toFixed(2)+' s'],
+    path(c,[-200,-95,200,-95],null,'#ffd88a55',1.5)
+    const stats=[['Rubies',s.count+' / '+s.quota,'Time stolen',s.timeStolen.toFixed(2)+' s'],
       ['Teeth broken',String(s.teethShattered),'Best multiplier','×'+s.bestCombo]]
     stats.forEach((row,i)=>{
-      const y=-22+i*78
+      const y=(win?-54:-34)+i*94
       for(const k of [0,1]) {
-        label(c,row[k*2],k*252-126,y,24,amber,sans,'bold',224)
-        label(c,row[k*2+1],k*252-126,y+33,32,cream,sans,'bold',224)
+        label(c,row[k*2],k*252-126,y,27,amber,sans,'bold',224)
+        label(c,row[k*2+1],k*252-126,y+39,36,cream,sans,'bold',224)
       }
     })
     const medal=medalFor(s)
     if(medal) {
-      disc(c,0,140,23,metal(c,23),medal.color,2.5)
-      star(c,0,140,13,medal.color)
-      label(c,medal.name,0,181,29,medal.color,'Georgia,serif','bold',360)
+      disc(c,0,153,27,metal(c,27),medal.color,2.5)
+      star(c,0,153,16,medal.color)
+      label(c,medal.name,0,211,32,medal.color,'Georgia,serif','bold',360)
     }
-    label(c,demo?'Demo complete':'Tap to retry',0,win?225:184,34,amber,sans)
   }
 }

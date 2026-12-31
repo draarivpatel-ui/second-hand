@@ -31,4 +31,6 @@ The browser archive includes only the root HTML, stylesheet, manifest, service w
 
 ## AI disclosure
 
-AI coding tools wrote most of the code and tests under the author's direction. All art and audio are generated procedurally in Canvas 2D and the Web Audio API. Zero external assets.
+AI coding tools wrote most of the code and tests.
+
+Canvas 2D and Web Audio generate all art and sound at runtime. No external assets.

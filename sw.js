@@ -1,4 +1,4 @@
-const CACHE='second-hand-v7'
+const CACHE='second-hand-v8'
 const files=['./index.html','./style.css','./manifest.webmanifest',
   './src/app.js','./src/art.js','./src/audio.js','./src/demo.js','./src/draw.js','./src/engine.js','./src/save.js']
 self.addEventListener('install',e=>e.waitUntil(

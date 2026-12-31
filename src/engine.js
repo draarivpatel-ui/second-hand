@@ -1,6 +1,6 @@
 // Positions are clock seconds clockwise from the crown. World time drives the
 // orbit and encounter chart. Only dial time runs backwards on a release.
-export const RATE = 120, HOLD = 16, BUFFER = 30, RANGE = .49
+export const RATE = 120, HOLD = 16, BUFFER = 30, RANGE = .49, HOP = 14
 export const GOLD = 60, LATE = 120, BREAK = 148, SWEEP = 54, TOP = 10
 // The crown takes this long to open and this many ticks to pay the stolen seconds.
 export const UNLOCK = .8, CASH = 60, READ = 1
@@ -155,7 +155,7 @@ export function cancel(s) {
 function hop(s) {
   if (s.hop) return
   s.ring=1-s.ring
-  s.hop=14
+  s.hop=HOP
   if (!s.hopped) s.tapFade=26
   s.hopped=true
   emit(s,'hop')

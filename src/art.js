@@ -141,8 +141,10 @@ function bezel(c) {
   disc(c,0,0,347,'#301c0d')
   c.shadowBlur=c.shadowOffsetY=0
   disc(c,0,0,344,gold,'#ffdd92',2)
+  disc(c,0,0,341,null,'#fff4bc88',2)
   disc(c,0,0,337,null,'#553417',2)
   radialRepeat(c,180,()=>path(c,[0,-337,1,-325],null,'#3c210cac',2.5))
+  radialRepeat(c,180,()=>path(c,[2,-336,3,-326],null,'#fff1be88',1.5))
   disc(c,0,0,325,gold,'#562e15',2.3)
   disc(c,0,0,319,'#0c2027','#ffde93',2)
   disc(c,0,0,313,null,'#70461e',2)
@@ -156,12 +158,18 @@ function bezel(c) {
   disc(c,0,0,291,gold)
   disc(c,0,0,285,radial(c,-42,-76,360,'#fffef3','#fff3cf','#e3c093','#926234'),'#573d1a',2)
   disc(c,0,0,279,null,'#ffeec5',2)
+  // The ivory chapter ring sits above two sunken enamel tracks.
+  for(const r of [190,219]) {
+    disc(c,0,0,r,null,'#99622d88',1.5)
+    disc(c,0,0,r+2,null,'#fff7dbad',1.5)
+  }
   for(const r of radius) {
     disc(c,0,0,r,null,'#644321',47)
     disc(c,0,0,r,null,gold,44)
     disc(c,0,0,r,null,'#081a25',36)
-    disc(c,0,0,r,null,'#19404a',28)
-    disc(c,0,0,r,null,'#0e2d37',24)
+    disc(c,0,0,r,null,linear(c,0,-r,0,r,'#437477','#173b49','#091622','#29545e'),31)
+    disc(c,0,0,r,null,linear(c,0,-r,0,r,'#041522','#0b3643','#061b25'),25)
+    disc(c,0,0,r-17,null,'#fff0aa88',1.5)
     radialRepeat(c,r===163?70:100,()=>disc(c,0,-r,1.9,'#c4d6bc78'))
   }
   for(let i=1;i<=10;i++) {
@@ -178,7 +186,7 @@ function bezel(c) {
   for(let i=0;i<24;i++) star(c,...polar(i*10/24,100),i%6===0?8:3,'#e7bf726c')
   radialRepeat(c,10,()=>{
     disc(c,0,-328,6,'#583213','#edc47b',1)
-    disc(c,0,-328,4.8,'#cb9656')
+    disc(c,0,-328,4.8,linear(c,-3,-333,3,-323,'#ffffce','#e5ac54','#733b18'))
     path(c,[-3,-330,3,-326],null,'#3b2714',2)
   })
 }
